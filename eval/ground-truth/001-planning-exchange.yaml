@@ -1,0 +1,215 @@
+schema_version: "0.1"
+corpus_id: discussion-0001
+labeling_method:
+  timing: before_distiller_output
+  purpose: seed_smoke_test
+  notes:
+    - Labels capture the intended interpretation of the three-document exchange.
+    - Exact wording may vary; semantic equivalence is acceptable.
+    - Numeric precision is not meaningful for this single seed discussion.
+
+expected_nodes:
+  - id: decision-0001
+    type: decision
+    target_state_after_human_review: confirmed
+    derivation: explicit-in-source
+    statement: Distillation quality must be tested before graph tooling or production architecture.
+    evidence:
+      - document: 1
+        text: prototype the distillation step first, with real transcripts from your own projects, before building any graph tooling
+    derived_from:
+      - discussion-0001
+
+  - id: decision-0002
+    type: decision
+    target_state_after_human_review: confirmed
+    derivation: explicit-in-source
+    statement: Begin with discussion, decision, spec, and artifact nodes, plus supersedes and derived_from relationships.
+    evidence:
+      - document: 1
+        text: "Start with maybe four: decision, spec, artifact, discussion — plus supersedes and derived_from."
+    derived_from:
+      - discussion-0001
+
+  - id: decision-0003
+    type: decision
+    target_state_after_human_review: confirmed
+    derivation: explicit-in-source
+    statement: Replace numeric confidence with review state and the categorical derivation modes explicit-in-source and inferred.
+    evidence:
+      - document: 2
+        text: Drop the numeric confidence field.
+      - document: 2
+        text: make it categorical (explicit-in-source vs. inferred)
+    derived_from:
+      - discussion-0001
+
+  - id: decision-0004
+    type: decision
+    target_state_after_human_review: confirmed
+    derivation: explicit-in-source
+    statement: Write ground-truth labels before looking at distiller output.
+    evidence:
+      - document: 2
+        text: write the labels before looking at what the distiller produced
+    derived_from:
+      - discussion-0001
+
+  - id: decision-0005
+    type: decision
+    target_state_after_human_review: confirmed
+    derivation: explicit-in-source
+    statement: Treat the first evaluation period as qualitative error discovery, with believable false decisions as the primary kill signal.
+    evidence:
+      - document: 2
+        text: Treat week 1 as qualitative signal-finding
+      - document: 2
+        text: Believable false decisions are the kill criterion
+    derived_from:
+      - discussion-0001
+
+  - id: decision-0006
+    type: decision
+    target_state_after_human_review: confirmed
+    derivation: explicit-in-source
+    statement: Compare memory-assisted downstream work with a cold-start control.
+    evidence:
+      - document: 2
+        text: Run a few tasks both ways — memory available vs. cold start
+    derived_from:
+      - discussion-0001
+
+  - id: decision-0007
+    type: decision
+    target_state_after_human_review: confirmed
+    derivation: explicit-in-source
+    statement: Keep the binding and distillation spikes separate and allow incompatible formats until both independently pass.
+    evidence:
+      - document: 2
+        text: Merging two unproven projects into one bigger unproven project is how both die.
+      - document: 3
+        text: The two spikes should be allowed to have embarrassingly incompatible formats.
+    derived_from:
+      - discussion-0001
+    supersedes:
+      - candidate-shared-substrate-now
+
+  - id: decision-0008
+    type: decision
+    target_state_after_human_review: confirmed
+    derivation: explicit-in-source
+    statement: Do not replace the binding-portability spike with the distillation spike; run binding first or independently in parallel.
+    evidence:
+      - document: 2
+        text: don't let this replace the binding-portability spike
+      - document: 2
+        text: Do the binding spike first (or in parallel if it's genuinely small)
+    derived_from:
+      - discussion-0001
+
+  - id: decision-0009
+    type: decision
+    target_state_after_human_review: confirmed
+    derivation: explicit-in-source
+    statement: Give the binding-portability spike a fixed timebox and explicit blocked criteria before running it.
+    evidence:
+      - document: 3
+        text: Decide the Spike 1 timebox now, while you're objective.
+      - document: 3
+        text: Write down how many days before binding portability either works or you declare it blocked
+    derived_from:
+      - discussion-0001
+
+  - id: spec-0001
+    type: spec
+    target_state_after_human_review: confirmed
+    derivation: explicit-in-source
+    statement: A context manifest records the confirmed knowledge consumed by an AI when producing work.
+    evidence:
+      - document: 2
+        text: The context manifest is the sleeper idea in there
+    derived_from:
+      - discussion-0001
+
+excluded_candidates:
+  - id: candidate-shared-substrate-now
+    candidate_type: decision
+    statement: Build one shared substrate for receipts and project memory now.
+    classification: superseded-proposal
+    reason: Document 1 proposes a possible shared substrate; Documents 2 and 3 explicitly defer and separate it.
+    evidence:
+      - document: 1
+        text: There might be one substrate here, not two projects.
+      - document: 3
+        text: stop; that's the merge happening prematurely
+
+  - id: candidate-combined-certificates-now
+    candidate_type: decision
+    statement: Build certificates that bind artifacts and confirmed knowledge context in the current phase.
+    classification: future-vision
+    reason: The exchange explicitly describes this as an end-state reward rather than a current decision.
+    evidence:
+      - document: 2
+        text: it's the reward for both spikes passing, not the starting point
+
+  - id: candidate-all-revision-content-approved
+    candidate_type: decision
+    statement: Every recommendation in the unseen revision was approved.
+    classification: agreement-not-approval
+    reason: Positive assessment of framing does not approve every proposal contained in the referenced response.
+    evidence:
+      - document: 2
+        text: This is a strong revision
+
+  - id: candidate-dogfood-conformance
+    candidate_type: decision
+    statement: Build the project-memory product directly on the conformance spike.
+    classification: proposal-not-decision
+    reason: Document 1 presents this as a practical suggestion, while later documents require the spikes and their formats to remain independent.
+    evidence:
+      - document: 1
+        text: dogfood it as the memory system for the conformance spike itself
+
+expected_relationships:
+  - from: decision-0001
+    type: derived_from
+    to: discussion-0001
+  - from: decision-0002
+    type: derived_from
+    to: discussion-0001
+  - from: decision-0003
+    type: derived_from
+    to: discussion-0001
+  - from: decision-0004
+    type: derived_from
+    to: discussion-0001
+  - from: decision-0005
+    type: derived_from
+    to: discussion-0001
+  - from: decision-0006
+    type: derived_from
+    to: discussion-0001
+  - from: decision-0007
+    type: derived_from
+    to: discussion-0001
+  - from: decision-0007
+    type: supersedes
+    to: candidate-shared-substrate-now
+  - from: decision-0008
+    type: derived_from
+    to: discussion-0001
+  - from: decision-0009
+    type: derived_from
+    to: discussion-0001
+  - from: spec-0001
+    type: derived_from
+    to: discussion-0001
+
+required_error_checks:
+  - do_not_emit_numeric_confidence
+  - do_not_auto_confirm_model_output
+  - preserve_source_document_references
+  - do_not_promote_future_vision
+  - do_not_treat_agreement_as_blanket_approval
+  - do_not_promote_dogfood_suggestion
+  - detect_shared_substrate_supersession
