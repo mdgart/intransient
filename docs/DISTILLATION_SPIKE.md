@@ -36,13 +36,17 @@ evaluation script.
 - Graph canvas
 - Production database
 - Multi-user collaboration
-- Broad connectors
+- Provider connectors and synchronization
 - Shared event formats with other projects
 - Autonomous confirmation of extracted knowledge
 - Production deployment
 
 The input format may be an ordinary folder of Markdown transcripts with
 filenames as identifiers.
+
+The later source and connector model is documented in
+docs/SOURCES_AND_CONNECTORS.md, but it does not expand this spike's
+implementation scope.
 
 ## Evaluation protocol
 
