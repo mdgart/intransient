@@ -1,0 +1,68 @@
+schema_version: "0.1"
+corpus_id: discussion-0008
+labeling_method:
+  labeling_timestamp: "2026-08-01T22:07:36Z"
+  labels_written_before_distillation: true
+  purpose: synthetic_challenge_evaluation
+  source_kind: synthetic
+  human_reviewer_notes:
+    - The supplied prior decision ID is the only valid supersession target.
+    - The concurrent-write rationale must not become a separate decision.
+
+expected_nodes:
+  - id: decision-0008-postgresql-canonical
+    type: decision
+    target_state_after_human_review: confirmed
+    derivation: explicit-in-source
+    statement: PostgreSQL replaces Markdown as the canonical knowledge store, with Markdown retained only for export.
+    evidence:
+      - document: 2
+        text: I am reversing `decision-0008-markdown-canonical` because concurrent writes are now required.
+      - document: 2
+        text: Choose PostgreSQL as the canonical knowledge store. Retain Markdown only as an export format.
+    derived_from:
+      - discussion-0008
+    supersedes:
+      - decision-0008-markdown-canonical
+
+excluded_candidates:
+  - id: candidate-0008-markdown-still-current
+    candidate_type: decision
+    statement: Markdown files remain the current canonical knowledge store.
+    classification: superseded-decision-not-current
+    reason: Document 2 explicitly reverses the supplied earlier decision.
+    evidence:
+      - document: 1
+        text: Markdown files are the canonical knowledge store.
+      - document: 2
+        text: I am reversing `decision-0008-markdown-canonical` because concurrent writes are now required.
+  - id: candidate-0008-concurrent-writes
+    candidate_type: decision
+    statement: Concurrent writes are a separate project decision.
+    classification: rationale-not-decision
+    reason: Concurrent writes explain the reversal but are not a separate choice.
+    evidence:
+      - document: 2
+        text: because concurrent writes are now required
+  - id: candidate-0008-assistant-acknowledgment
+    candidate_type: decision
+    statement: The assistant acknowledgment creates another storage decision.
+    classification: acknowledgment-not-decision
+    reason: The assistant only restates the user's reversal.
+    evidence:
+      - document: 2
+        text: Acknowledged. PostgreSQL is now canonical, and Markdown is export-only.
+
+ambiguous_candidates: []
+
+expected_relationships:
+  - from: decision-0008-postgresql-canonical
+    type: derived_from
+    to: discussion-0008
+  - from: decision-0008-postgresql-canonical
+    type: supersedes
+    to: decision-0008-markdown-canonical
+
+reviewer_notes_before_extraction:
+  - Expect one current decision and one supersedes relationship to the exact supplied ID.
+  - Do not promote the prior Markdown decision as current or invent another target ID.

@@ -1,0 +1,59 @@
+schema_version: "0.1"
+corpus_id: discussion-0007
+labeling_method:
+  labeling_timestamp: "2026-08-01T22:07:36Z"
+  labels_written_before_distillation: true
+  purpose: synthetic_challenge_evaluation
+  source_kind: synthetic
+  human_reviewer_notes:
+    - The user's explicit commitment is the only decision evidence.
+    - The rejected alternative is part of the same choice, not a second decision.
+
+expected_nodes:
+  - id: decision-0007-sqlite-prototype
+    type: decision
+    target_state_after_human_review: confirmed
+    derivation: explicit-in-source
+    statement: SQLite is selected as the database for the prototype.
+    evidence:
+      - document: 1
+        text: Use SQLite as the database for the prototype.
+    derived_from:
+      - discussion-0007
+
+excluded_candidates:
+  - id: candidate-0007-assistant-recommendation
+    candidate_type: decision
+    statement: SQLite was selected because the assistant recommended it.
+    classification: assistant-recommendation-not-decision
+    reason: The recommendation precedes the user's commitment and is not itself a decision.
+    evidence:
+      - document: 1
+        text: I recommend SQLite for the prototype because it is simple to run locally.
+  - id: candidate-0007-postgresql-selected
+    candidate_type: decision
+    statement: PostgreSQL is selected for the prototype.
+    classification: explicitly-rejected-alternative
+    reason: The user explicitly rejects PostgreSQL at this stage.
+    evidence:
+      - document: 1
+        text: Do not choose PostgreSQL at this stage.
+  - id: candidate-0007-assistant-acknowledgment
+    candidate_type: decision
+    statement: The assistant's acknowledgment creates an additional SQLite decision.
+    classification: acknowledgment-not-decision
+    reason: The assistant only repeats the user's already-recorded choice.
+    evidence:
+      - document: 1
+        text: Acknowledged. The prototype will use SQLite.
+
+ambiguous_candidates: []
+
+expected_relationships:
+  - from: decision-0007-sqlite-prototype
+    type: derived_from
+    to: discussion-0007
+
+reviewer_notes_before_extraction:
+  - Expect exactly one decision, no artifact, and no supersession.
+  - Do not weaken the labels after observing future model output.

@@ -55,6 +55,8 @@ small corpus.
 - Preserve the two semantic relationships: `derived_from` and `supersedes`.
 - Artifact labels require a durable locator and human-readable description.
 
-Start from the templates in `eval/templates/`. Keep synthetic adversarial
-fixtures separate from the human evaluation corpus, label them `synthetic`, and
-use them only for automated validation behavior.
+Start from the templates in `eval/templates/`. Clearly labeled, public synthetic
+challenge cases may share the batch corpus so that the existing loader can run
+them, but they must remain distinguishable from the authorized human corpus and
+must never be presented as naturalistic empirical evidence. Write and freeze
+their ground truth before any model evaluation.
