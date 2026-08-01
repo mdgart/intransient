@@ -3,28 +3,20 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import re
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
 import yaml
 
-from . import PROMPT_VERSION
+from . import DEFAULT_PROMPT_VERSION
 from .model import OpenAIProvider, Provider
-from .prompt import build_provider_input
+from .prompt import build_provider_input, source_id_from_transcript, validate_prompt_version
 from .report import generate_report
 from .schema import load_output_schema
 from .validation import ValidationError, parse_and_validate
 
 DEFAULT_MODEL = "gpt-5.6"
-
-
-def source_id_from_transcript(transcript: str) -> str:
-    match = re.search(r"^id:\s*(\S+)\s*$", transcript, re.MULTILINE)
-    if not match:
-        raise ValidationError("transcript frontmatter is missing an id")
-    return match.group(1)
 
 
 def _write_json(path: Path, value: object) -> None:
@@ -37,13 +29,15 @@ def run_distillation(
     output_dir: Path,
     model: str = DEFAULT_MODEL,
     provider: Provider | None = None,
+    prompt_version: str = DEFAULT_PROMPT_VERSION,
 ) -> Path:
+    selected_prompt_version = validate_prompt_version(prompt_version)
     if not os.environ.get("OPENAI_API_KEY") and provider is None:
         raise RuntimeError("OPENAI_API_KEY is required")
     transcript = transcript_path.read_text(encoding="utf-8")
     source_id = source_id_from_transcript(transcript)
     schema = load_output_schema()
-    provider_input = build_provider_input(transcript, schema)
+    provider_input = build_provider_input(transcript, schema, selected_prompt_version)
     selected = provider or OpenAIProvider()
     result = selected.distill(model=model, provider_input=provider_input, schema=schema)
     timestamp = datetime.now(UTC)
@@ -54,7 +48,7 @@ def run_distillation(
     metadata = {
         "provider": selected.name,
         "model": model,
-        "prompt_version": PROMPT_VERSION,
+        "prompt_version": selected_prompt_version,
         "run_timestamp": timestamp.isoformat(),
         "source_id": source_id,
         "source_path": str(transcript_path),
@@ -82,6 +76,7 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("transcript", type=Path)
     run.add_argument("--output-dir", type=Path, default=Path("eval/runs"))
     run.add_argument("--model", default=DEFAULT_MODEL)
+    run.add_argument("--prompt-version", default=DEFAULT_PROMPT_VERSION)
     validate = commands.add_parser("validate", help="validate recorded structured model output")
     validate.add_argument("raw_output", type=Path)
     validate.add_argument("transcript", type=Path)
@@ -96,6 +91,7 @@ def _parser() -> argparse.ArgumentParser:
     batch.add_argument("--corpus-id", action="append", dest="corpus_ids")
     batch.add_argument("--output-dir", type=Path, default=Path("eval/runs"))
     batch.add_argument("--model", default=DEFAULT_MODEL)
+    batch.add_argument("--prompt-version", default=DEFAULT_PROMPT_VERSION)
     return parser
 
 
@@ -103,7 +99,14 @@ def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
         if args.command == "run":
-            print(run_distillation(args.transcript, args.output_dir, args.model))
+            print(
+                run_distillation(
+                    args.transcript,
+                    args.output_dir,
+                    args.model,
+                    prompt_version=args.prompt_version,
+                )
+            )
         elif args.command == "validate":
             validate_recorded(args.raw_output, args.transcript, args.output)
             print("valid")
@@ -117,7 +120,14 @@ def main(argv: list[str] | None = None) -> int:
             from .batch import discover_cases, evaluate_batch
 
             cases = discover_cases(args.corpus_dir, args.ground_truth_dir, args.corpus_ids)
-            print(evaluate_batch(cases, args.output_dir, args.model).index_path)
+            print(
+                evaluate_batch(
+                    cases,
+                    args.output_dir,
+                    args.model,
+                    prompt_version=args.prompt_version,
+                ).index_path
+            )
     except (OSError, RuntimeError, ValidationError, json.JSONDecodeError, yaml.YAMLError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
