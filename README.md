@@ -38,5 +38,55 @@ into project truth.
 
 ## Status
 
-Phase 0: authoritative handoff established. No application architecture or
-implementation has been selected.
+The repository is in the model-backed distillation-spike phase. The disposable
+Python harness below evaluates extraction quality; it does not select the
+production application stack or architecture.
+
+## Distillation spike harness
+
+Requires Python 3.11+ and one OpenAI API key. Generated runs are ignored by Git.
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -e '.[dev]'
+export OPENAI_API_KEY='your-key'
+```
+
+Run the seed transcript with the default recorded model identifier (`gpt-5.6`):
+
+```sh
+intransient-distill run eval/corpus/001-planning-exchange.md
+```
+
+Each run writes `raw-response.json`, `metadata.json`, and—only after validation
+succeeds—`validated-output.json` beneath `eval/runs/`. Metadata records provider,
+model, prompt version, timestamp, and source information but never credentials.
+
+Validate previously recorded structured output independently:
+
+```sh
+intransient-distill validate output.json eval/corpus/001-planning-exchange.md \
+  --output validated-output.json
+```
+
+Generate the qualitative comparison report after validation:
+
+```sh
+intransient-distill report \
+  eval/ground-truth/001-planning-exchange.yaml \
+  eval/runs/RUN/validated-output.json \
+  --output eval/runs/RUN/comparison.md
+```
+
+The report's text-similarity suggestions are reviewer aids, not precision
+measurements. A human must judge semantic equivalence and must not alter the
+ground truth merely to match a model result.
+
+Run checks:
+
+```sh
+pytest
+ruff check .
+ruff format --check .
+```

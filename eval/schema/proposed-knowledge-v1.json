@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["source_id", "nodes"],
+  "properties": {
+    "source_id": {"type": "string", "minLength": 1},
+    "nodes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "provisional_id",
+          "type",
+          "state",
+          "derivation",
+          "statement",
+          "evidence",
+          "relationships",
+          "artifact_details"
+        ],
+        "properties": {
+          "provisional_id": {"type": "string", "minLength": 1},
+          "type": {
+            "type": "string",
+            "enum": ["discussion", "decision", "spec", "artifact"]
+          },
+          "state": {"type": "string", "const": "proposed"},
+          "derivation": {
+            "type": "string",
+            "enum": ["explicit-in-source", "inferred"]
+          },
+          "statement": {"type": "string", "minLength": 1},
+          "evidence": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["document", "text"],
+              "properties": {
+                "document": {"type": "integer", "minimum": 1},
+                "text": {"type": "string", "minLength": 1}
+              }
+            }
+          },
+          "relationships": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["type", "target"],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": ["derived_from", "supersedes"]
+                },
+                "target": {"type": "string", "minLength": 1}
+              }
+            }
+          },
+          "artifact_details": {
+            "anyOf": [
+              {"type": "null"},
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["durable_locator", "description"],
+                "properties": {
+                  "durable_locator": {"type": "string", "minLength": 1},
+                  "description": {"type": "string", "minLength": 1}
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,36 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "intransient-distill"
+version = "0.1.0"
+description = "Disposable model-backed distillation spike harness"
+requires-python = ">=3.11"
+dependencies = [
+  "openai>=1.68",
+  "PyYAML>=6.0",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.0",
+  "ruff>=0.9",
+]
+
+[project.scripts]
+intransient-distill = "intransient_distill.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/intransient_distill"]
+
+[tool.pytest.ini_options]
+addopts = "-q"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
