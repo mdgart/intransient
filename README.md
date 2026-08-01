@@ -53,10 +53,28 @@ python -m pip install -e '.[dev]'
 export OPENAI_API_KEY='your-key'
 ```
 
+Activate the environment again in each new terminal before running the CLI:
+
+```sh
+source .venv/bin/activate
+```
+
+GitHub Actions secrets are not automatically available in a local terminal.
+Set `OPENAI_API_KEY` locally only when intentionally running an authorized live
+evaluation, and never commit it.
+
 Run the seed transcript with the default recorded model identifier (`gpt-5.6`):
 
 ```sh
 intransient-distill run eval/corpus/001-planning-exchange.md
+```
+
+Prompt version 1 remains frozen as the backward-compatible baseline and default.
+Select version 2 explicitly:
+
+```sh
+intransient-distill run eval/corpus/001-planning-exchange.md \
+  --prompt-version distillation-v2
 ```
 
 Each run writes `raw-response.json`, `metadata.json`, and—only after validation
@@ -94,11 +112,25 @@ intransient-distill batch \
   --corpus-id discussion-0004
 ```
 
-Batch output remains beneath the gitignored `eval/runs/` directory. Each model
-request contains only one transcript, prompt version 1, and schema version 1;
-ground truth is loaded only after validated model output is recorded. The index
-links reports and groups the existing qualitative error taxonomy for human
-review without calculating small-sample precision or recall.
+After installing this checkout, rerun an authorized private five-case corpus
+entirely outside the repository with this exact command (set
+`PRIVATE_EVAL_ROOT` to its absolute external directory first):
+
+```sh
+PRIVATE_EVAL_ROOT=/absolute/path/to/private-five-case-evaluation
+intransient-distill batch \
+  --corpus-dir "$PRIVATE_EVAL_ROOT/corpus" \
+  --ground-truth-dir "$PRIVATE_EVAL_ROOT/ground-truth" \
+  --output-dir "$PRIVATE_EVAL_ROOT/runs" \
+  --prompt-version distillation-v2
+```
+
+Default batch output remains beneath the gitignored `eval/runs/` directory.
+Each model request contains only one transcript, its canonical document
+locators, the selected prompt, and schema version 1; ground truth is loaded only
+after validated model output is recorded. The index links reports and groups the
+existing qualitative error taxonomy for human review without calculating
+small-sample precision or recall.
 
 See [the corpus-labeling guide](docs/CORPUS_LABELING.md) and the templates in
 `eval/templates/` before adding evaluation material.

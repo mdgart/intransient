@@ -9,8 +9,10 @@ from typing import Any
 
 import yaml
 
-from .cli import DEFAULT_MODEL, run_distillation, source_id_from_transcript
+from . import DEFAULT_PROMPT_VERSION
+from .cli import DEFAULT_MODEL, run_distillation
 from .model import Provider
+from .prompt import source_id_from_transcript, validate_prompt_version
 from .report import ERROR_CATEGORIES, generate_report
 from .validation import ValidationError
 
@@ -141,7 +143,9 @@ def evaluate_batch(
     output_dir: Path,
     model: str = DEFAULT_MODEL,
     provider: Provider | None = None,
+    prompt_version: str = DEFAULT_PROMPT_VERSION,
 ) -> BatchResult:
+    selected_prompt_version = validate_prompt_version(prompt_version)
     if not cases:
         raise BatchError("at least one corpus case is required")
     timestamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
@@ -150,7 +154,13 @@ def evaluate_batch(
     items = []
     for case in cases:
         # run_distillation constructs a fresh provider request from this transcript only.
-        run_dir = run_distillation(case.transcript_path, batch_dir, model, provider)
+        run_dir = run_distillation(
+            case.transcript_path,
+            batch_dir,
+            model,
+            provider,
+            prompt_version=selected_prompt_version,
+        )
         ground_truth = _load_ground_truth(case.ground_truth_path)
         proposed = json.loads((run_dir / "validated-output.json").read_text(encoding="utf-8"))
         report_path = run_dir / "comparison.md"

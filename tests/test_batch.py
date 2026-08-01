@@ -115,6 +115,28 @@ def test_batch_isolates_inputs_and_never_sends_ground_truth(tmp_path: Path) -> N
     assert "precision" in index
 
 
+def test_batch_passes_v2_to_every_isolated_request(tmp_path: Path) -> None:
+    _write_case(tmp_path, "001-alpha", "discussion-alpha", "ALPHA")
+    _write_case(tmp_path, "002-beta", "discussion-beta", "BETA")
+    cases = discover_cases(tmp_path / "corpus", tmp_path / "ground-truth")
+    provider = IsolatedRecordingProvider()
+
+    result = evaluate_batch(
+        cases,
+        tmp_path / "runs",
+        provider=provider,
+        prompt_version="distillation-v2",
+    )
+
+    assert len(provider.requests) == 2
+    for request in provider.requests:
+        assert "version 2" in request[0]["content"]
+        assert "CANONICAL DOCUMENT LOCATORS" in request[1]["content"]
+    for item in result.items:
+        metadata = json.loads((item.run_dir / "metadata.json").read_text(encoding="utf-8"))
+        assert metadata["prompt_version"] == "distillation-v2"
+
+
 def test_existing_single_corpus_run_remains_valid(tmp_path: Path) -> None:
     _write_case(tmp_path, "001-alpha", "discussion-alpha", "ALPHA")
     provider = IsolatedRecordingProvider()

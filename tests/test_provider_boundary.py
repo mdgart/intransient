@@ -44,6 +44,8 @@ decided to use the small schema
     assert '"source_id"' in provider.provider_input[1]["content"]
     assert "expected_nodes" not in serialized
     assert "target_state_after_human_review" not in serialized
+    assert "intransient://discussion-test/document/1" in serialized
+    assert str(transcript_path) not in serialized
     assert (run_dir / "raw-response.json").exists()
     assert (run_dir / "validated-output.json").exists()
 
@@ -52,3 +54,27 @@ def test_build_provider_input_cannot_accept_ground_truth(transcript: str) -> Non
     schema = {"type": "object"}
     request = build_provider_input(transcript, schema)
     assert "ground_truth" not in json.dumps(request)
+
+
+def test_metadata_records_selected_prompt_version(valid_data: dict, tmp_path: Path) -> None:
+    transcript_path = tmp_path / "transcript.md"
+    transcript_path.write_text(
+        """---
+id: discussion-test
+---
+# Document 1
+decided to use the small schema
+""",
+        encoding="utf-8",
+    )
+    provider = RecordingProvider(valid_data)
+
+    run_dir = run_distillation(
+        transcript_path,
+        tmp_path / "runs",
+        provider=provider,
+        prompt_version="distillation-v2",
+    )
+
+    metadata = json.loads((run_dir / "metadata.json").read_text(encoding="utf-8"))
+    assert metadata["prompt_version"] == "distillation-v2"
