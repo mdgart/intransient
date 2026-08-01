@@ -40,6 +40,25 @@ The system should be able to answer:
 - Why does this artifact exist?
 - What context did the AI use to create it?
 
+## Shared cross-provider memory
+
+Intransient is the provider-neutral workspace shared by people and their AI
+tools. ChatGPT, Claude, Codex, and future agents should retrieve from and
+contribute to the same reviewed project knowledge rather than relying on
+provider-specific private memory.
+
+Users add material through AI integrations, external-system connectors, manual
+imports, and eventually watched folders or scheduled synchronization. Every
+source records whether it was captured automatically, reported by an agent, or
+imported later.
+
+Provider-specific formats stop at the connector boundary. They are normalized
+into source records, distilled into reviewable proposals, and made available to
+other authorized AI clients only after review.
+
+The detailed ingestion, storage, privacy, and cross-provider acceptance model is
+defined in [Sources and connectors](SOURCES_AND_CONNECTORS.md).
+
 ## Core loop
 
 1. **Capture:** Preserve a conversation, imported interaction, or artifact event
@@ -154,6 +173,10 @@ The review inbox is more important than a sophisticated graph canvas. It lets a
 user confirm, edit, reject, merge, or supersede AI proposals without allowing
 AI inference to silently become project truth.
 
+The application also includes a **Sources** area where users add integrations
+or imports and inspect authorization scope, capture mode, synchronization
+status, errors, and pending knowledge proposals.
+
 ## Envisioned AI behavior
 
 ### Before working
@@ -204,6 +227,10 @@ The differentiating behavior is:
 6. Pre-label evaluation conversations before observing model output.
 7. Evaluate memory-assisted work against a cold-start control.
 8. Keep this product independent from portable-binding and conformance work.
+9. Treat Intransient as the provider-neutral shared memory for multiple AI
+   clients.
+10. Preserve capture mode and source permissions as provenance.
+11. Do not commit raw private conversations or imported documents by default.
 
 ## Not yet decided
 

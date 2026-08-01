@@ -32,6 +32,7 @@ docs/DISTILLATION_SPIKE.md.
 Until that spike is evaluated:
 
 - do not build the web UI;
+- do not build provider connectors or synchronization;
 - do not select or introduce a graph database;
 - do not design a shared event schema;
 - do not add a broad production architecture;
@@ -42,7 +43,13 @@ Until that spike is evaluated:
 
 - Filesystem-first, graph-index second. Human-readable files are the source of
   truth; a search or graph index must be rebuildable.
+- Project knowledge belongs to the project and its users, not to an AI provider.
+  ChatGPT, Claude, Codex, and future agents must use the same provider-neutral
+  Intransient workspace boundary.
 - Keep raw source events separate from distilled project knowledge.
+- Record capture mode as automatic, agent-reported, or imported; never
+  misrepresent an agent summary as a complete automatic capture.
+- Do not commit raw conversations or imported private documents by default.
 - An AI extraction starts as proposed and never silently becomes project truth.
 - Knowledge review states are proposed, confirmed, rejected, and superseded.
 - Record whether a claim is explicit-in-source or inferred. Do not use numeric
@@ -68,8 +75,8 @@ Until that spike is evaluated:
 
 ## Change discipline
 
-- Read this file, docs/PRODUCT_BRIEF.md, and docs/DISTILLATION_SPIKE.md before
-  proposing architecture or code.
+- Read this file, docs/PRODUCT_BRIEF.md, docs/SOURCES_AND_CONNECTORS.md, and
+  docs/DISTILLATION_SPIKE.md before proposing architecture or code.
 - Keep each branch and pull request focused on one explicit outcome.
 - Preserve user-authored corpus text verbatim.
 - Never change ground-truth labels merely to make a distiller score better.

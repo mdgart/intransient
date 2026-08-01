@@ -29,6 +29,8 @@ into project truth.
 
 - [AGENTS.md](AGENTS.md): durable instructions and scope guardrails
 - [Product brief](docs/PRODUCT_BRIEF.md): authoritative product definition
+- [Sources and connectors](docs/SOURCES_AND_CONNECTORS.md): cross-provider
+  ingestion, access, storage, and privacy model
 - [Distillation spike](docs/DISTILLATION_SPIKE.md): the first empirical test
 - [Seed corpus](eval/corpus/001-planning-exchange.md): initial smoke-test input
 - [Ground truth](eval/ground-truth/001-planning-exchange.yaml): labels written
