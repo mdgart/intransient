@@ -155,3 +155,20 @@ For eval/corpus/001-planning-exchange.md, a viable distiller should:
 The next implementation may add only what is necessary to run and evaluate the
 distiller against the corpus. Product architecture begins after the spike
 produces evidence.
+
+## Phase outcome — 2026-08-01
+
+The distillation spike passed with caveats after the naturalistic and synthetic
+smoke tests documented in `docs/evaluation/`. Prompt version 2 is frozen as the
+MVP baseline. Prompt version 1 remains preserved as the original baseline, and
+schema version 1 remains frozen.
+
+Do not create prompt version 3 solely to optimize the eight evaluated cases.
+The missed standalone concurrent-write specification and the additional MCP
+discussion remain known evaluation findings. Future prompt changes require new
+prewritten challenge cases or failures supported by broader dogfooding evidence.
+
+Human review remains the trust boundary between `proposed` and `confirmed`.
+Passing this phase authorizes work on the first end-to-end, human-reviewed
+Intransient workflow; it does not make the distiller production-ready or
+authorize automatic knowledge confirmation.

@@ -4,10 +4,9 @@ Intransient is an AI-native project memory: a durable, human-readable network of
 discussions, decisions, specifications, and artifacts that an AI explores before
 working and updates after working.
 
-The repository is currently in the distillation-spike phase. The first question
-is not whether we can render a graph. It is whether an AI can reliably promote
-useful knowledge from real project conversations without turning speculation
-into project truth.
+The distillation spike has passed with caveats. The current baseline is
+`distillation-v2` with schema v1. The next phase is to build the first
+end-to-end, human-reviewed Intransient workflow.
 
 ## Current scope
 
@@ -40,9 +39,28 @@ into project truth.
 
 ## Status
 
-The repository is in the model-backed distillation-spike phase. The disposable
-Python harness below evaluates extraction quality; it does not select the
-production application stack or architecture.
+Distillation spike: passed with caveats.
+
+Current baseline: `distillation-v2` with schema v1.
+
+Next phase: build the first end-to-end human-reviewed Intransient workflow.
+
+The next product slice is:
+
+```text
+ingest source
+→ retain immutable discussion/event
+→ distill proposed nodes
+→ human accept/reject/edit
+→ persist confirmed Markdown knowledge
+→ index relationships
+→ browse/query the graph
+```
+
+This is a product boundary, not an implementation in this PR. No database, UI,
+graph library, MCP server, connector, or new ontology is selected here. The
+disposable Python harness below remains available to reproduce and extend the
+qualitative distillation evaluation.
 
 ## Distillation spike harness
 
