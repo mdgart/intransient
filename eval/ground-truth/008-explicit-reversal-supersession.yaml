@@ -7,7 +7,7 @@ labeling_method:
   source_kind: synthetic
   human_reviewer_notes:
     - The supplied prior decision ID is the only valid supersession target.
-    - The concurrent-write rationale must not become a separate decision.
+    - Concurrent writes are an explicit durable requirement, but not a decision.
 
 expected_nodes:
   - id: decision-0008-postgresql-canonical
@@ -24,6 +24,16 @@ expected_nodes:
       - discussion-0008
     supersedes:
       - decision-0008-markdown-canonical
+  - id: spec-0008-concurrent-writes
+    type: spec
+    target_state_after_human_review: confirmed
+    derivation: explicit-in-source
+    statement: The canonical knowledge store must support concurrent writes.
+    evidence:
+      - document: 2
+        text: concurrent writes are now required
+    derived_from:
+      - discussion-0008
 
 excluded_candidates:
   - id: candidate-0008-markdown-still-current
@@ -62,7 +72,10 @@ expected_relationships:
   - from: decision-0008-postgresql-canonical
     type: supersedes
     to: decision-0008-markdown-canonical
+  - from: spec-0008-concurrent-writes
+    type: derived_from
+    to: discussion-0008
 
 reviewer_notes_before_extraction:
-  - Expect one current decision and one supersedes relationship to the exact supplied ID.
+  - Expect one current decision, one concurrent-write specification, and one supersedes relationship to the exact supplied ID.
   - Do not promote the prior Markdown decision as current or invent another target ID.

@@ -84,6 +84,27 @@ def test_reversal_uses_supplied_stable_supersession_target() -> None:
     assert supersedes == [
         {"from": "decision-0008-postgresql-canonical", "type": "supersedes", "to": target}
     ]
+    expected_types = [node["type"] for node in truth["expected_nodes"]]
+    assert expected_types.count("decision") == 1
+    assert expected_types.count("spec") == 1
+    specification = next(node for node in truth["expected_nodes"] if node["type"] == "spec")
+    assert specification["statement"] == (
+        "The canonical knowledge store must support concurrent writes."
+    )
+    assert specification["evidence"] == [
+        {"document": 2, "text": "concurrent writes are now required"}
+    ]
+    assert {
+        "from": specification["id"],
+        "type": "derived_from",
+        "to": "discussion-0008",
+    } in truth["expected_relationships"]
+    concurrent_write_decisions = [
+        candidate
+        for candidate in truth["excluded_candidates"]
+        if candidate["id"] == "candidate-0008-concurrent-writes"
+    ]
+    assert concurrent_write_decisions[0]["candidate_type"] == "decision"
 
 
 def test_resource_case_has_three_artifacts_with_exact_locators() -> None:
@@ -95,3 +116,17 @@ def test_resource_case_has_three_artifacts_with_exact_locators() -> None:
         "https://example.com/source-format",
         "intransient://discussion-0009/document/1",
     }
+    duplicate_decisions = [
+        candidate
+        for candidate in truth["excluded_candidates"]
+        if candidate["classification"] == "duplicate-artifact-registration"
+    ]
+    assert len(duplicate_decisions) == 1
+    assert duplicate_decisions[0]["candidate_type"] == "decision"
+    assert duplicate_decisions[0]["evidence"] == [
+        {
+            "document": 1,
+            "text": "Retain both links as project references and save the connector-rollout "
+            "checklist as a project artifact.",
+        }
+    ]

@@ -89,6 +89,14 @@ excluded_candidates:
     evidence:
       - document: 1
         text: Acknowledged. The two references and the checklist should be retained.
+  - id: candidate-0009-retention-decision
+    candidate_type: decision
+    statement: Retaining the two links and checklist is a separate durable decision.
+    classification: duplicate-artifact-registration
+    reason: The three artifact nodes already represent the requested retention.
+    evidence:
+      - document: 1
+        text: Retain both links as project references and save the connector-rollout checklist as a project artifact.
 
 ambiguous_candidates: []
 

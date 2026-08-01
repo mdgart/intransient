@@ -16,6 +16,10 @@ create a redundant summary merely because a conversation occurred.
 - Every artifact requires a human-readable description and precise source
   evidence.
 
+An instruction to retain, register, or save a specific artifact is represented
+by the artifact node and should not also create a duplicate decision node unless
+the instruction establishes a broader project policy beyond those artifacts.
+
 ## Do not promote automatically
 
 Ordinary assistant replies, explanations, recommendations, and brainstorming
