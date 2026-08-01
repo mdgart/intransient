@@ -32,6 +32,8 @@ into project truth.
 - [Sources and connectors](docs/SOURCES_AND_CONNECTORS.md): cross-provider
   ingestion, access, storage, and privacy model
 - [Distillation spike](docs/DISTILLATION_SPIKE.md): the first empirical test
+- [Artifact promotion policy](docs/ARTIFACT_POLICY.md): boundary between retained
+  source interactions and proposed artifacts
 - [Seed corpus](eval/corpus/001-planning-exchange.md): initial smoke-test input
 - [Ground truth](eval/ground-truth/001-planning-exchange.yaml): labels written
   independently of a distiller output
@@ -110,6 +112,19 @@ Select specific corpus IDs by repeating `--corpus-id`:
 intransient-distill batch \
   --corpus-id discussion-0002 \
   --corpus-id discussion-0004
+```
+
+Only after the prewritten synthetic challenge labels are merged and frozen, run
+the challenge batch with this exact command:
+
+```sh
+intransient-distill batch \
+  --prompt-version distillation-v2 \
+  --corpus-dir eval/corpus \
+  --ground-truth-dir eval/ground-truth \
+  --corpus-id discussion-0007 \
+  --corpus-id discussion-0008 \
+  --corpus-id discussion-0009
 ```
 
 After installing this checkout, rerun an authorized private five-case corpus

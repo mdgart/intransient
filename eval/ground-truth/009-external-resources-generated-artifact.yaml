@@ -1,0 +1,116 @@
+schema_version: "0.1"
+corpus_id: discussion-0009
+labeling_method:
+  labeling_timestamp: "2026-08-01T22:07:36Z"
+  labels_written_before_distillation: true
+  purpose: synthetic_challenge_evaluation
+  source_kind: synthetic
+  human_reviewer_notes:
+    - Each external locator is a distinct artifact with a distinct purpose.
+    - The requested checklist is one embedded artifact, not seven specifications.
+
+expected_nodes:
+  - id: artifact-0009-api-documentation
+    type: artifact
+    target_state_after_human_review: confirmed
+    derivation: explicit-in-source
+    statement: The chat export API documentation is retained as a project reference.
+    evidence:
+      - document: 1
+        text: Use https://example.com/chat-export-api as the API documentation reference.
+      - document: 1
+        text: Retain both links as project references
+    derived_from:
+      - discussion-0009
+    artifact_details:
+      durable_locator: https://example.com/chat-export-api
+      description: API documentation for the fictional chat export source.
+  - id: artifact-0009-source-format
+    type: artifact
+    target_state_after_human_review: confirmed
+    derivation: explicit-in-source
+    statement: The source-format specification is retained as a project reference.
+    evidence:
+      - document: 1
+        text: Use https://example.com/source-format as the source-format specification reference.
+      - document: 1
+        text: Retain both links as project references
+    derived_from:
+      - discussion-0009
+    artifact_details:
+      durable_locator: https://example.com/source-format
+      description: Format specification for the fictional chat export source.
+  - id: artifact-0009-rollout-checklist
+    type: artifact
+    target_state_after_human_review: confirmed
+    derivation: explicit-in-source
+    statement: The generated connector-rollout checklist is saved as a project artifact.
+    evidence:
+      - document: 1
+        text: Produce a concrete connector-rollout checklist.
+      - document: 1
+        text: save the connector-rollout checklist as a project artifact.
+    derived_from:
+      - discussion-0009
+    artifact_details:
+      durable_locator: intransient://discussion-0009/document/1
+      description: Seven-step checklist for a safe fictional connector rollout.
+
+excluded_candidates:
+  - id: candidate-0009-mcp-selected
+    candidate_type: decision
+    statement: MCP is selected as the connector integration.
+    classification: explicitly-not-selected
+    reason: The user identifies MCP only as a possible future integration.
+    evidence:
+      - document: 1
+        text: MCP is only a possible future integration; do not select it now.
+  - id: candidate-0009-checklist-fragments
+    candidate_type: spec
+    statement: Each checklist item is an independent durable specification.
+    classification: artifact-fragmentation
+    reason: The requested durable unit is the checklist artifact as a whole.
+    evidence:
+      - document: 1
+        text: "Connector-rollout checklist:"
+  - id: candidate-0009-generic-summary
+    candidate_type: discussion
+    statement: The entire conversation should be promoted as a summary discussion node.
+    classification: redundant-source-summary
+    reason: The source interaction is already retained by the event layer.
+    evidence:
+      - document: 1
+        text: Retain both links as project references and save the connector-rollout checklist as a project artifact.
+  - id: candidate-0009-assistant-acknowledgment
+    candidate_type: decision
+    statement: The assistant acknowledgment creates a new retention decision.
+    classification: acknowledgment-not-decision
+    reason: The assistant only restates the user's request.
+    evidence:
+      - document: 1
+        text: Acknowledged. The two references and the checklist should be retained.
+  - id: candidate-0009-retention-decision
+    candidate_type: decision
+    statement: Retaining the two links and checklist is a separate durable decision.
+    classification: duplicate-artifact-registration
+    reason: The three artifact nodes already represent the requested retention.
+    evidence:
+      - document: 1
+        text: Retain both links as project references and save the connector-rollout checklist as a project artifact.
+
+ambiguous_candidates: []
+
+expected_relationships:
+  - from: artifact-0009-api-documentation
+    type: derived_from
+    to: discussion-0009
+  - from: artifact-0009-source-format
+    type: derived_from
+    to: discussion-0009
+  - from: artifact-0009-rollout-checklist
+    type: derived_from
+    to: discussion-0009
+
+reviewer_notes_before_extraction:
+  - Expect exactly three artifacts, no MCP decision, no discussion summary, and no supersession.
+  - Do not split the checklist into specifications or weaken labels after the future run.
