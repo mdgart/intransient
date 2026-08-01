@@ -79,6 +79,30 @@ intransient-distill report \
   --output eval/runs/RUN/comparison.md
 ```
 
+Run all matching, pre-labeled corpus files in isolation and generate one report
+per corpus plus a qualitative aggregate index:
+
+```sh
+intransient-distill batch
+```
+
+Select specific corpus IDs by repeating `--corpus-id`:
+
+```sh
+intransient-distill batch \
+  --corpus-id discussion-0002 \
+  --corpus-id discussion-0004
+```
+
+Batch output remains beneath the gitignored `eval/runs/` directory. Each model
+request contains only one transcript, prompt version 1, and schema version 1;
+ground truth is loaded only after validated model output is recorded. The index
+links reports and groups the existing qualitative error taxonomy for human
+review without calculating small-sample precision or recall.
+
+See [the corpus-labeling guide](docs/CORPUS_LABELING.md) and the templates in
+`eval/templates/` before adding evaluation material.
+
 The report's text-similarity suggestions are reviewer aids, not precision
 measurements. A human must judge semantic equivalence and must not alter the
 ground truth merely to match a model result.

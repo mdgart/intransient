@@ -90,6 +90,12 @@ def _parser() -> argparse.ArgumentParser:
     report.add_argument("ground_truth", type=Path)
     report.add_argument("proposed", type=Path)
     report.add_argument("--output", type=Path, required=True)
+    batch = commands.add_parser("batch", help="run isolated distillation for matching corpus files")
+    batch.add_argument("--corpus-dir", type=Path, default=Path("eval/corpus"))
+    batch.add_argument("--ground-truth-dir", type=Path, default=Path("eval/ground-truth"))
+    batch.add_argument("--corpus-id", action="append", dest="corpus_ids")
+    batch.add_argument("--output-dir", type=Path, default=Path("eval/runs"))
+    batch.add_argument("--model", default=DEFAULT_MODEL)
     return parser
 
 
@@ -101,12 +107,17 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "validate":
             validate_recorded(args.raw_output, args.transcript, args.output)
             print("valid")
-        else:
+        elif args.command == "report":
             ground_truth = yaml.safe_load(args.ground_truth.read_text(encoding="utf-8"))
             proposed = json.loads(args.proposed.read_text(encoding="utf-8"))
             args.output.parent.mkdir(parents=True, exist_ok=True)
             args.output.write_text(generate_report(ground_truth, proposed), encoding="utf-8")
             print(args.output)
+        else:
+            from .batch import discover_cases, evaluate_batch
+
+            cases = discover_cases(args.corpus_dir, args.ground_truth_dir, args.corpus_ids)
+            print(evaluate_batch(cases, args.output_dir, args.model).index_path)
     except (OSError, RuntimeError, ValidationError, json.JSONDecodeError, yaml.YAMLError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1

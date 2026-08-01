@@ -1,0 +1,53 @@
+schema_version: "0.1"
+corpus_id: discussion-XXXX
+labeling_method:
+  labeling_timestamp: "YYYY-MM-DDTHH:MM:SSZ"
+  labels_written_before_distillation: true
+  purpose: qualitative_evaluation
+  source_kind: authorized-real-discussion
+  human_reviewer_notes:
+    - Record interpretation notes before extraction.
+
+expected_nodes:
+  - id: decision-XXXX
+    type: decision # discussion, decision, spec, or artifact only
+    target_state_after_human_review: confirmed
+    derivation: explicit-in-source # or inferred
+    statement: Replace with required extracted knowledge.
+    evidence:
+      - document: 1
+        text: Replace with an exact evidence span.
+    derived_from:
+      - discussion-XXXX
+    # supersedes:
+    #   - candidate-XXXX
+    # artifact_details: # required when type is artifact
+    #   durable_locator: Replace with a durable locator.
+    #   description: Replace with a human-readable description.
+
+excluded_candidates:
+  - id: candidate-excluded-XXXX
+    candidate_type: decision
+    statement: Replace with a statement that must not be promoted.
+    classification: proposal-not-decision
+    reason: Replace with the pre-extraction reviewer rationale.
+    evidence:
+      - document: 1
+        text: Replace with an exact evidence span.
+
+ambiguous_candidates:
+  - id: candidate-ambiguous-XXXX
+    candidate_type: spec
+    statement: Replace with a genuinely ambiguous candidate.
+    reason: Explain why human judgment is required.
+    evidence:
+      - document: 1
+        text: Replace with an exact evidence span.
+
+expected_relationships:
+  - from: decision-XXXX
+    type: derived_from # derived_from or supersedes only
+    to: discussion-XXXX
+
+reviewer_notes_before_extraction:
+  - Record boundary cases, expected granularity, and supersession interpretation.
