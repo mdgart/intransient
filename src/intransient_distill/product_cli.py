@@ -4,7 +4,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, BinaryIO
 
 import yaml
 
@@ -12,6 +12,7 @@ from .cli import DEFAULT_MODEL
 from .mvp import (
     WorkspaceError,
     ingest,
+    ingest_bytes,
     initialize,
     list_proposals,
     list_reviews,
@@ -48,6 +49,10 @@ def _parser() -> argparse.ArgumentParser:
     ingest_parser.add_argument("--source-system", required=True)
     ingest_parser.add_argument("--capture-mode", required=True)
     ingest_parser.add_argument("--title", required=True)
+    ingest_parser.add_argument(
+        "--original-name",
+        help="original filename for stdin content (default: stdin.md)",
+    )
     _workspace_argument(ingest_parser)
 
     propose_parser = commands.add_parser("propose")
@@ -123,7 +128,7 @@ def _print(value: Any, as_json: bool = False) -> None:
         print(value)
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, stdin: BinaryIO | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
         if args.command == "init":
@@ -131,7 +136,25 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         root = resolve_workspace(args.workspace)
         if args.command == "ingest":
-            value = ingest(root, args.file, args.source_system, args.capture_mode, args.title)
+            if str(args.file) == "-":
+                stream = stdin if stdin is not None else sys.stdin.buffer
+                value = ingest_bytes(
+                    root,
+                    stream.read(),
+                    args.original_name or "stdin.md",
+                    args.source_system,
+                    args.capture_mode,
+                    args.title,
+                )
+            else:
+                value = ingest(
+                    root,
+                    args.file,
+                    args.source_system,
+                    args.capture_mode,
+                    args.title,
+                    original_name=args.original_name,
+                )
         elif args.command == "propose":
             value = propose(root, args.source_id, args.model, args.prompt_version)
         elif args.command == "proposals":

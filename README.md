@@ -89,6 +89,21 @@ intransient ingest ./conversation.md \
 intransient sources list --workspace ./my-project
 ```
 
+Pipe Markdown from standard input with `-`. On macOS, `pbpaste` provides a
+direct clipboard import while preserving the exact bytes it emits:
+
+```sh
+pbpaste | intransient ingest - \
+  --workspace ./my-project \
+  --source-system macos-clipboard \
+  --capture-mode clipboard \
+  --title "Clipboard conversation" \
+  --original-name clipboard.md
+```
+
+Without `--original-name`, stdin content defaults to `stdin.md`. Capture modes
+are provenance labels and may include `clipboard`, `stdin`, or `file-import`.
+
 Generate and inspect proposed knowledge:
 
 ```sh
@@ -150,9 +165,9 @@ intransient show DECISION_ID --workspace ./demo
 intransient related DECISION_ID --workspace ./demo
 ```
 
-Imports are local files only. This milestone does not add a web or graph UI,
-hosted service, provider connector framework, MCP server, embeddings,
-authentication, background watcher, or multi-user database.
+Imports are local files or standard input only. This milestone does not add a
+web or graph UI, hosted service, provider connector framework, MCP server,
+embeddings, authentication, background watcher, or multi-user database.
 
 ## Distillation spike harness
 

@@ -69,7 +69,8 @@ the trust boundary.
 
 ## Known MVP limitations
 
-- Imports are local `.md` and `.txt` files only.
+- Imports accept local `.md` and `.txt` files or exact bytes piped through
+  standard input.
 - Search uses simple case-insensitive SQLite substring matching, without
   embeddings, ranking, or fuzzy semantic matching.
 - Workspaces are single-user and local; permissions and concurrent editing are

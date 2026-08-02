@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from datetime import UTC, datetime
+from io import BytesIO
 from pathlib import Path
 
 import pytest
@@ -166,6 +167,72 @@ def test_existing_envelope_keeps_id_and_duplicate_import_is_idempotent(tmp_path:
 
     assert first["id"] == second["id"] == "discussion-existing"
     assert len(list((root / "sources/discussions").glob("*.md"))) == 1
+
+
+def test_stdin_ingest_preserves_exact_bytes_and_provenance(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = workspace(tmp_path)
+    original = b"Clipboard bytes stay exact.\n"
+
+    result = main(
+        [
+            "ingest",
+            "-",
+            "--workspace",
+            str(root),
+            "--source-system",
+            "macos-clipboard",
+            "--capture-mode",
+            "clipboard",
+            "--title",
+            "Clipboard note",
+            "--json",
+        ],
+        stdin=BytesIO(original),
+    )
+
+    assert result == 0
+    source = json.loads(capsys.readouterr().out)
+    assert source["original_filename"] == "stdin.md"
+    assert source["source_system"] == "macos-clipboard"
+    assert source["capture_mode"] == "clipboard"
+    assert (root / source["raw_locator"]).read_bytes() == original
+
+
+def test_stdin_original_name_deduplication_and_filename_safety(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = workspace(tmp_path)
+    original = b"Use SQLite for the prototype.\n"
+    arguments = [
+        "ingest",
+        "-",
+        "--workspace",
+        str(root),
+        "--source-system",
+        "shell",
+        "--capture-mode",
+        "stdin",
+        "--title",
+        "Piped note",
+        "--original-name",
+        "pasted.txt",
+        "--json",
+    ]
+
+    assert main(arguments, stdin=BytesIO(original)) == 0
+    first = json.loads(capsys.readouterr().out)
+    assert main(arguments, stdin=BytesIO(original)) == 0
+    second = json.loads(capsys.readouterr().out)
+
+    assert first["id"] == second["id"]
+    assert first["original_filename"] == "pasted.txt"
+    assert len(list((root / "sources/discussions").glob("*.md"))) == 1
+    unsafe = [*arguments]
+    unsafe[unsafe.index("pasted.txt")] = "../escape.md"
+    assert main(unsafe, stdin=BytesIO(b"different")) == 1
+    assert "invalid original filename" in capsys.readouterr().err
 
 
 def test_source_id_collision_and_path_traversal_fail(tmp_path: Path) -> None:

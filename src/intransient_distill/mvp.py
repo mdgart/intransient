@@ -191,16 +191,39 @@ def ingest(
     capture_mode: str,
     title: str,
     clock: Clock = utc_now,
+    original_name: str | None = None,
+) -> dict[str, Any]:
+    return ingest_bytes(
+        root,
+        input_path.read_bytes(),
+        original_name or input_path.name,
+        source_system,
+        capture_mode,
+        title,
+        clock,
+    )
+
+
+def ingest_bytes(
+    root: Path,
+    data: bytes,
+    original_name: str,
+    source_system: str,
+    capture_mode: str,
+    title: str,
+    clock: Clock = utc_now,
 ) -> dict[str, Any]:
     if not source_system.strip() or not capture_mode.strip() or not title.strip():
         raise WorkspaceError("source system, capture mode, and title are required")
-    if input_path.suffix.lower() not in {".md", ".txt"}:
+    if not original_name or Path(original_name).name != original_name:
+        raise WorkspaceError(f"invalid original filename: {original_name!r}")
+    suffix = Path(original_name).suffix.lower()
+    if suffix not in {".md", ".txt"}:
         raise WorkspaceError("ingest accepts only .md and .txt files")
-    data = input_path.read_bytes()
     content_hash = _sha(data)
     existing_id: str | None = None
     body: str
-    if input_path.suffix.lower() == ".md":
+    if suffix == ".md":
         try:
             text = data.decode("utf-8")
         except UnicodeDecodeError as exc:
@@ -240,7 +263,7 @@ def ingest(
         if metadata.get("content_sha256") != content_hash:
             raise WorkspaceError(f"source ID collision: {source_id} already has different content")
         return metadata
-    raw_name = f"{source_id}{input_path.suffix.lower()}"
+    raw_name = f"{source_id}{suffix}"
     raw_path = root / "sources/raw" / raw_name
     if raw_path.exists() and raw_path.read_bytes() != data:
         raise WorkspaceError(f"raw source collision: {raw_name}")
@@ -249,7 +272,7 @@ def ingest(
         "id": source_id,
         "type": "discussion",
         "content_sha256": content_hash,
-        "original_filename": input_path.name,
+        "original_filename": original_name,
         "source_system": source_system,
         "capture_mode": capture_mode,
         "imported_at": _timestamp(clock),

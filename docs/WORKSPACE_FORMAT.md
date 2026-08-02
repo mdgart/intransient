@@ -37,9 +37,11 @@ workspace_id: workspace-<uuid>
 
 ## Sources
 
-Imported bytes are preserved at the relative `raw_locator` recorded in the
-normalized discussion. Canonical discussions use YAML frontmatter followed by
-one or more `# Document N` sections:
+Imported file or standard-input bytes are preserved exactly at the relative
+`raw_locator` recorded in the normalized discussion. Standard-input imports use
+`stdin.md` as the original filename unless `--original-name` supplies a safe
+`.md` or `.txt` name. Canonical discussions use YAML frontmatter followed by one
+or more `# Document N` sections:
 
 ```markdown
 ---
