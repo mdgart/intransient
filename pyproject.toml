@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "intransient-distill"
 version = "0.1.0"
-description = "Disposable model-backed distillation spike harness"
+description = "Local-first project memory and model-backed distillation harness"
 requires-python = ">=3.11"
 dependencies = [
   "openai>=1.68",
@@ -19,6 +19,7 @@ dev = [
 ]
 
 [project.scripts]
+intransient = "intransient_distill.product_cli:main"
 intransient-distill = "intransient_distill.cli:main"
 
 [tool.hatch.build.targets.wheel]

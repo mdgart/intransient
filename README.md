@@ -43,7 +43,7 @@ Distillation spike: passed with caveats.
 
 Current baseline: `distillation-v2` with schema v1.
 
-Next phase: build the first end-to-end human-reviewed Intransient workflow.
+Current phase: dogfood the first end-to-end human-reviewed Intransient workflow.
 
 The next product slice is:
 
@@ -57,10 +57,102 @@ ingest source
 → browse/query the graph
 ```
 
-This is a product boundary, not an implementation in this PR. No database, UI,
-graph library, MCP server, connector, or new ontology is selected here. The
-disposable Python harness below remains available to reproduce and extend the
+This workflow is now available through the local CLI. No authoritative database,
+UI, graph library, MCP server, connector, or new ontology is selected. The
+disposable Python harness remains available to reproduce and extend the
 qualitative distillation evaluation.
+
+## Local-first MVP CLI
+
+The `intransient` CLI now implements the first end-to-end, human-reviewed local
+workflow. Markdown/YAML is canonical; SQLite is only a rebuildable search and
+relationship index. See [MVP architecture](docs/MVP_ARCHITECTURE.md) and the
+[workspace format](docs/WORKSPACE_FORMAT.md).
+
+Install the checkout and initialize a workspace:
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -e '.[dev]'
+intransient init ./my-project --name "My Project"
+```
+
+Import a local Markdown or text conversation:
+
+```sh
+intransient ingest ./conversation.md \
+  --workspace ./my-project \
+  --source-system chatgpt \
+  --capture-mode file-import \
+  --title "Conversation title"
+intransient sources list --workspace ./my-project
+```
+
+Generate and inspect proposed knowledge:
+
+```sh
+export OPENAI_API_KEY='your-key'
+intransient propose discussion-ID \
+  --workspace ./my-project \
+  --prompt-version distillation-v2 \
+  --model gpt-5.6
+intransient proposals list --workspace ./my-project
+intransient proposals show RUN_ID PROVISIONAL_ID --workspace ./my-project
+```
+
+`OPENAI_API_KEY` is required only for `propose`. GitHub Actions secrets are not
+automatically available in a local shell. Set the key locally only for an
+intentional live proposal request, and never commit it.
+
+Accept, edit, or reject a proposal through an explicit human command:
+
+```sh
+intransient review accept RUN_ID PROVISIONAL_ID --workspace ./my-project
+intransient review accept RUN_ID PROVISIONAL_ID \
+  --workspace ./my-project \
+  --node-id decision-edited \
+  --statement "Edited confirmed statement"
+intransient review reject RUN_ID PROVISIONAL_ID \
+  --workspace ./my-project \
+  --reason "Not adopted"
+intransient reviews list --workspace ./my-project
+```
+
+Only `review accept` crosses `proposed → confirmed`; the provider cannot confirm
+its own output. Rebuild and query the disposable index:
+
+```sh
+intransient index rebuild --workspace ./my-project
+intransient search "SQLite" --workspace ./my-project
+intransient search "SQLite" --type decision --workspace ./my-project
+intransient show NODE_ID --workspace ./my-project
+intransient related NODE_ID --workspace ./my-project
+```
+
+Every read command also accepts `--json`. `--workspace` may be replaced by
+`INTRANSIENT_WORKSPACE`; the current directory is used only when it contains
+`workspace.yaml`.
+
+### Complete local walkthrough
+
+```sh
+intransient init ./demo --name "Demo"
+intransient ingest ./conversation.txt --workspace ./demo \
+  --source-system imported --capture-mode file-import --title "Planning"
+intransient propose discussion-ID --workspace ./demo
+intransient proposals list --workspace ./demo
+intransient review accept RUN_ID DECISION_ID --workspace ./demo
+intransient review reject RUN_ID OTHER_ID --workspace ./demo --reason "Not adopted"
+intransient index rebuild --workspace ./demo
+intransient search "project term" --workspace ./demo
+intransient show DECISION_ID --workspace ./demo
+intransient related DECISION_ID --workspace ./demo
+```
+
+Imports are local files only. This milestone does not add a web or graph UI,
+hosted service, provider connector framework, MCP server, embeddings,
+authentication, background watcher, or multi-user database.
 
 ## Distillation spike harness
 
