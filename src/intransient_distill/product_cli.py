@@ -8,11 +8,11 @@ from typing import Any, BinaryIO
 
 import yaml
 
+from .capture import CaptureMetadata, CaptureRequest
 from .cli import DEFAULT_MODEL
 from .mvp import (
+    WorkspaceCaptureService,
     WorkspaceError,
-    ingest,
-    ingest_bytes,
     initialize,
     list_proposals,
     list_reviews,
@@ -46,9 +46,16 @@ def _parser() -> argparse.ArgumentParser:
 
     ingest_parser = commands.add_parser("ingest")
     ingest_parser.add_argument("file", type=Path)
-    ingest_parser.add_argument("--source-system", required=True)
-    ingest_parser.add_argument("--capture-mode", required=True)
-    ingest_parser.add_argument("--title", required=True)
+    ingest_parser.add_argument("--source-system", default="manual")
+    ingest_parser.add_argument("--capture-mode")
+    ingest_parser.add_argument("--title")
+    ingest_parser.add_argument("--source-provider")
+    ingest_parser.add_argument("--source-product")
+    ingest_parser.add_argument("--source-surface")
+    ingest_parser.add_argument("--external-conversation-id")
+    ingest_parser.add_argument("--source-locator")
+    ingest_parser.add_argument("--occurred-at")
+    ingest_parser.add_argument("--project-id")
     ingest_parser.add_argument(
         "--original-name",
         help="original filename for stdin content (default: stdin.md)",
@@ -101,6 +108,8 @@ def _parser() -> argparse.ArgumentParser:
 
     sources = commands.add_parser("sources").add_subparsers(dest="action", required=True)
     sources_list = sources.add_parser("list")
+    sources_list.add_argument("--source-provider")
+    sources_list.add_argument("--source-product")
     _workspace_argument(sources_list)
     sources_show = sources.add_parser("show")
     sources_show.add_argument("source_id")
@@ -136,25 +145,32 @@ def main(argv: list[str] | None = None, stdin: BinaryIO | None = None) -> int:
             return 0
         root = resolve_workspace(args.workspace)
         if args.command == "ingest":
+            original_name = args.original_name or (
+                "stdin.md" if str(args.file) == "-" else args.file.name
+            )
+            capture_mode = args.capture_mode or (
+                "stdin" if str(args.file) == "-" else "file-import"
+            )
+            metadata = CaptureMetadata(
+                source_system=args.source_system,
+                capture_mode=capture_mode,
+                title=args.title or original_name,
+                source_provider=args.source_provider,
+                source_product=args.source_product,
+                source_surface=args.source_surface,
+                external_conversation_id=args.external_conversation_id,
+                project_id=args.project_id,
+                source_locator=args.source_locator,
+                occurred_at=args.occurred_at,
+            )
             if str(args.file) == "-":
                 stream = stdin if stdin is not None else sys.stdin.buffer
-                value = ingest_bytes(
-                    root,
-                    stream.read(),
-                    args.original_name or "stdin.md",
-                    args.source_system,
-                    args.capture_mode,
-                    args.title,
-                )
+                content = stream.read()
             else:
-                value = ingest(
-                    root,
-                    args.file,
-                    args.source_system,
-                    args.capture_mode,
-                    args.title,
-                    original_name=args.original_name,
-                )
+                content = args.file.read_bytes()
+            value = WorkspaceCaptureService(root).submit(
+                CaptureRequest(content, original_name, metadata)
+            )
         elif args.command == "propose":
             value = propose(root, args.source_id, args.model, args.prompt_version)
         elif args.command == "proposals":
@@ -189,7 +205,9 @@ def main(argv: list[str] | None = None, stdin: BinaryIO | None = None) -> int:
             value = str(rebuild_index(root))
         elif args.command == "sources":
             value = (
-                list_sources(root) if args.action == "list" else show_source(root, args.source_id)
+                list_sources(root, args.source_provider, args.source_product)
+                if args.action == "list"
+                else show_source(root, args.source_id)
             )
         elif args.command == "search":
             value = search(root, args.query, args.node_type)

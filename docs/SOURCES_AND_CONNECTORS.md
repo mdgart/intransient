@@ -10,8 +10,13 @@ the same Intransient workspace.
 Project knowledge belongs to the project and its users, not to the AI provider
 that happened to create it.
 
-This document defines the intended ingestion and access model. It does not
-authorize connector implementation during the current distillation spike.
+This document defines the intended ingestion and access model. The minimal
+capture submission contract is now implemented, but provider-specific connector
+work still requires its own explicit scope and authorization.
+
+The implemented minimal source metadata and adapter submission boundary are
+defined in [Provider-neutral capture foundation](CAPTURE_FOUNDATION.md). That
+foundation does not implement any provider-specific connector.
 
 ## Core model
 

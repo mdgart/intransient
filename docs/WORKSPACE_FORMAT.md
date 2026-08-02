@@ -46,13 +46,22 @@ or more `# Document N` sections:
 ```markdown
 ---
 format_version: 1
+capture_schema_version: 1
 id: discussion-example
 type: discussion
 content_sha256: <hash-of-original-bytes>
 original_filename: conversation.md
+content_type: text/markdown
 source_system: chatgpt
 capture_mode: file-import
+captured_at: 2026-08-01T12:00:00+00:00
 imported_at: 2026-08-01T12:00:00+00:00
+workspace_id: workspace-<uuid>
+source_provider: OpenAI
+source_product: ChatGPT
+source_surface: browser-chat
+external_conversation_id: optional-external-id
+source_locator: https://example.com/conversation
 title: Conversation title
 locator: intransient://discussion-example
 raw_locator: sources/raw/discussion-example.md
@@ -65,7 +74,8 @@ Original discussion text.
 
 No absolute import path is stored. A valid existing Intransient envelope keeps
 its supplied discussion ID. Other IDs are deterministically derived from the
-original content hash.
+original content hash. Capture Envelope v1 and its duplicate-provenance rules
+are defined in [Provider-neutral capture foundation](CAPTURE_FOUNDATION.md).
 
 ## Proposal runs
 
@@ -128,9 +138,10 @@ confidence is not part of the format.
 
 ## Derived SQLite index
 
-`.cache/index.sqlite` contains sources, confirmed nodes, relationships,
-artifacts, canonical relative paths, and canonical content hashes. It is never
-authoritative. `intransient index rebuild` validates every canonical discussion
-and knowledge file, builds a temporary database, and atomically replaces the
-old index. A malformed canonical file aborts the rebuild with its path and an
-actionable error.
+`.cache/index.sqlite` contains sources and their capture provenance, confirmed
+nodes, relationships, artifacts, canonical relative paths, and content hashes.
+It is never authoritative. `intransient index rebuild` validates every
+canonical discussion and knowledge file, builds a temporary database, and
+atomically replaces the old index. Older MVP indexes missing capture columns
+are detected and rebuilt automatically. A malformed canonical file aborts the
+rebuild with its path and an actionable error.

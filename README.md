@@ -67,7 +67,10 @@ qualitative distillation evaluation.
 The `intransient` CLI now implements the first end-to-end, human-reviewed local
 workflow. Markdown/YAML is canonical; SQLite is only a rebuildable search and
 relationship index. See [MVP architecture](docs/MVP_ARCHITECTURE.md) and the
-[workspace format](docs/WORKSPACE_FORMAT.md).
+[workspace format](docs/WORKSPACE_FORMAT.md). The
+[provider-neutral capture foundation](docs/CAPTURE_FOUNDATION.md) defines how
+future authorized browser, CLI, and IDE adapters submit immutable source bytes
+and provenance without turning captured activity into confirmed knowledge.
 
 Install the checkout and initialize a workspace:
 
@@ -88,6 +91,21 @@ intransient ingest ./conversation.md \
   --title "Conversation title"
 intransient sources list --workspace ./my-project
 ```
+
+Technical users can attach optional provider-neutral provenance during manual
+ingestion and filter the derived source index:
+
+```sh
+intransient ingest ./conversation.md --workspace ./my-project \
+  --source-provider OpenAI --source-product ChatGPT \
+  --source-surface browser-chat --external-conversation-id external-id
+intransient sources list --workspace ./my-project \
+  --source-provider OpenAI --source-product ChatGPT
+```
+
+These flags prove the connector contract; mainstream capture is intended to
+come from explicit, authorized browser or local companion integrations, none of
+which are implemented yet.
 
 Pipe Markdown from standard input with `-`. On macOS, `pbpaste` provides a
 direct clipboard import while preserving the exact bytes it emits:
