@@ -1,0 +1,204 @@
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+from typing import Any, BinaryIO
+
+import yaml
+
+from .cli import DEFAULT_MODEL
+from .mvp import (
+    WorkspaceError,
+    ingest,
+    ingest_bytes,
+    initialize,
+    list_proposals,
+    list_reviews,
+    list_sources,
+    proposal_node,
+    propose,
+    rebuild_index,
+    related,
+    resolve_workspace,
+    review_accept,
+    review_reject,
+    search,
+    show_node,
+    show_review,
+    show_source,
+)
+from .validation import ValidationError
+
+
+def _workspace_argument(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--workspace", type=Path)
+    parser.add_argument("--json", action="store_true", dest="as_json")
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="intransient")
+    commands = parser.add_subparsers(dest="command", required=True)
+    init = commands.add_parser("init")
+    init.add_argument("path", type=Path)
+    init.add_argument("--name", required=True)
+
+    ingest_parser = commands.add_parser("ingest")
+    ingest_parser.add_argument("file", type=Path)
+    ingest_parser.add_argument("--source-system", required=True)
+    ingest_parser.add_argument("--capture-mode", required=True)
+    ingest_parser.add_argument("--title", required=True)
+    ingest_parser.add_argument(
+        "--original-name",
+        help="original filename for stdin content (default: stdin.md)",
+    )
+    _workspace_argument(ingest_parser)
+
+    propose_parser = commands.add_parser("propose")
+    propose_parser.add_argument("source_id")
+    propose_parser.add_argument("--prompt-version", default="distillation-v2")
+    propose_parser.add_argument("--model", default=DEFAULT_MODEL)
+    _workspace_argument(propose_parser)
+
+    proposals = commands.add_parser("proposals").add_subparsers(dest="action", required=True)
+    proposals_list = proposals.add_parser("list")
+    _workspace_argument(proposals_list)
+    proposals_show = proposals.add_parser("show")
+    proposals_show.add_argument("run_id")
+    proposals_show.add_argument("provisional_id")
+    _workspace_argument(proposals_show)
+
+    review = commands.add_parser("review").add_subparsers(dest="action", required=True)
+    accept = review.add_parser("accept")
+    accept.add_argument("run_id")
+    accept.add_argument("provisional_id")
+    accept.add_argument("--node-id")
+    accept.add_argument("--type", dest="node_type")
+    accept.add_argument("--statement")
+    accept.add_argument("--supersedes", action="append")
+    accept.add_argument("--drop-supersedes", action="store_true")
+    accept.add_argument("--artifact-locator")
+    accept.add_argument("--artifact-description")
+    _workspace_argument(accept)
+    reject = review.add_parser("reject")
+    reject.add_argument("run_id")
+    reject.add_argument("provisional_id")
+    reject.add_argument("--reason", required=True)
+    _workspace_argument(reject)
+
+    reviews = commands.add_parser("reviews").add_subparsers(dest="action", required=True)
+    reviews_list = reviews.add_parser("list")
+    _workspace_argument(reviews_list)
+    reviews_show = reviews.add_parser("show")
+    reviews_show.add_argument("run_id")
+    reviews_show.add_argument("provisional_id")
+    _workspace_argument(reviews_show)
+
+    index = commands.add_parser("index").add_subparsers(dest="action", required=True)
+    index_rebuild = index.add_parser("rebuild")
+    _workspace_argument(index_rebuild)
+
+    sources = commands.add_parser("sources").add_subparsers(dest="action", required=True)
+    sources_list = sources.add_parser("list")
+    _workspace_argument(sources_list)
+    sources_show = sources.add_parser("show")
+    sources_show.add_argument("source_id")
+    _workspace_argument(sources_show)
+
+    search_parser = commands.add_parser("search")
+    search_parser.add_argument("query")
+    search_parser.add_argument("--type", dest="node_type")
+    _workspace_argument(search_parser)
+    show = commands.add_parser("show")
+    show.add_argument("node_id")
+    _workspace_argument(show)
+    related_parser = commands.add_parser("related")
+    related_parser.add_argument("node_id")
+    _workspace_argument(related_parser)
+    return parser
+
+
+def _print(value: Any, as_json: bool = False) -> None:
+    if as_json:
+        print(json.dumps(value, indent=2, ensure_ascii=False))
+    elif isinstance(value, (dict, list)):
+        print(yaml.safe_dump(value, sort_keys=False, allow_unicode=True).rstrip())
+    else:
+        print(value)
+
+
+def main(argv: list[str] | None = None, stdin: BinaryIO | None = None) -> int:
+    args = _parser().parse_args(argv)
+    try:
+        if args.command == "init":
+            _print(initialize(args.path, args.name))
+            return 0
+        root = resolve_workspace(args.workspace)
+        if args.command == "ingest":
+            if str(args.file) == "-":
+                stream = stdin if stdin is not None else sys.stdin.buffer
+                value = ingest_bytes(
+                    root,
+                    stream.read(),
+                    args.original_name or "stdin.md",
+                    args.source_system,
+                    args.capture_mode,
+                    args.title,
+                )
+            else:
+                value = ingest(
+                    root,
+                    args.file,
+                    args.source_system,
+                    args.capture_mode,
+                    args.title,
+                    original_name=args.original_name,
+                )
+        elif args.command == "propose":
+            value = propose(root, args.source_id, args.model, args.prompt_version)
+        elif args.command == "proposals":
+            value = (
+                list_proposals(root)
+                if args.action == "list"
+                else proposal_node(root, args.run_id, args.provisional_id)[1]
+            )
+        elif args.command == "review":
+            if args.action == "accept":
+                value = review_accept(
+                    root,
+                    args.run_id,
+                    args.provisional_id,
+                    node_id=args.node_id,
+                    node_type=args.node_type,
+                    statement=args.statement,
+                    supersedes=args.supersedes,
+                    drop_supersedes=args.drop_supersedes,
+                    artifact_locator=args.artifact_locator,
+                    artifact_description=args.artifact_description,
+                )
+            else:
+                value = review_reject(root, args.run_id, args.provisional_id, args.reason)
+        elif args.command == "reviews":
+            value = (
+                list_reviews(root)
+                if args.action == "list"
+                else show_review(root, args.run_id, args.provisional_id)
+            )
+        elif args.command == "index":
+            value = str(rebuild_index(root))
+        elif args.command == "sources":
+            value = (
+                list_sources(root) if args.action == "list" else show_source(root, args.source_id)
+            )
+        elif args.command == "search":
+            value = search(root, args.query, args.node_type)
+        elif args.command == "show":
+            value = show_node(root, args.node_id)
+        else:
+            value = related(root, args.node_id)
+        _print(value, args.as_json)
+    except (OSError, RuntimeError, WorkspaceError, ValidationError, yaml.YAMLError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    return 0

@@ -1,0 +1,81 @@
+# Local-first MVP architecture
+
+## Purpose and boundary
+
+The first Intransient MVP is one local CLI workflow:
+
+```text
+ingest source
+→ retain immutable discussion
+→ distill proposed nodes
+→ human accept/reject/edit
+→ persist confirmed Markdown knowledge
+→ rebuild SQLite relationship index
+→ search/show/browse
+```
+
+Markdown and YAML files are canonical. SQLite is a disposable index rebuilt
+entirely from those files. The MVP does not include a web UI, hosted service,
+connector framework, MCP server, graph visualization, authentication, automatic
+watcher, autonomous capture, or multi-user database.
+
+## Components
+
+- `intransient` is the product CLI and human-review interface.
+- `workspace.yaml` marks a workspace and records stable workspace identity.
+- `sources/raw/` preserves imported bytes; `sources/discussions/` holds
+  normalized transcripts accepted by the frozen distillation input boundary.
+- `proposals/` contains immutable validated proposal runs.
+- `reviews/` contains immutable human review actions.
+- `knowledge/` contains confirmed Markdown nodes grouped by the four frozen
+  node types.
+- `.cache/index.sqlite` and `.cache/provider-responses/` are derived or debug
+  data and may be deleted.
+- `intransient-distill` remains available as the evaluation harness.
+
+Live proposal generation reuses `distillation-v2`, schema v1, canonical
+document locators, the existing provider protocol, and fail-closed validation.
+One invocation sends exactly one normalized source discussion plus the selected
+prompt and schema. It does not send ground truth, confirmed knowledge, review
+records, unrelated discussions, or local paths.
+
+## Durability sequence
+
+Canonical files are written to a temporary sibling, flushed, and atomically
+replaced. Ingestion and acceptance refresh the index only after the durable file
+write completes. If refresh fails, the canonical record remains intact and the
+CLI directs the user to run `intransient index rebuild`.
+
+Proposal and review filenames are unique and never overwritten. Raw imports are
+content-addressed through their discussion identity. Reimporting identical
+bytes returns the existing source; an ID collision with different bytes fails.
+
+## Machine and agent safety contract
+
+- AI may ingest sources and generate proposals.
+- AI may search and browse confirmed knowledge.
+- AI may display proposals for review.
+- AI must never mark its own proposal confirmed.
+- Only an explicit human `intransient review accept` command crosses
+  `proposed → confirmed`.
+- Source events and proposal runs are immutable.
+- Rejections remain auditable.
+- SQLite can always be discarded and rebuilt.
+- Artifact registration confirms that a resource exists and has a role; it does
+  not attest that its contents are correct or safe.
+
+The provider never invokes or simulates a review command. Human review remains
+the trust boundary.
+
+## Known MVP limitations
+
+- Imports accept local `.md` and `.txt` files or exact bytes piped through
+  standard input.
+- Search uses simple case-insensitive SQLite substring matching, without
+  embeddings, ranking, or fuzzy semantic matching.
+- Workspaces are single-user and local; permissions and concurrent editing are
+  not implemented.
+- There is no background capture, synchronization, or connector lifecycle.
+- Stable confirmed IDs are human-controlled but workspace-local.
+- The CLI does not merge proposals automatically or infer missing supersession
+  targets.

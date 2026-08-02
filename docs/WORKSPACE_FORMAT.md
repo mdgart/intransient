@@ -1,0 +1,136 @@
+# Intransient workspace format version 1
+
+## Directory layout
+
+```text
+workspace.yaml
+.gitignore
+sources/
+  raw/
+  discussions/
+proposals/
+reviews/
+knowledge/
+  discussion/
+  decision/
+  spec/
+  artifact/
+.cache/
+  index.sqlite
+  provider-responses/
+```
+
+`.cache/` is disposable. All other directories contain canonical source,
+proposal, review, or confirmed-knowledge records. The workspace `.gitignore`
+ignores `.cache/` and provider raw-response filenames, but not canonical data.
+
+## Workspace manifest
+
+`workspace.yaml` contains:
+
+```yaml
+format_version: 1
+name: My Project
+created_at: 2026-08-01T12:00:00+00:00
+workspace_id: workspace-<uuid>
+```
+
+## Sources
+
+Imported file or standard-input bytes are preserved exactly at the relative
+`raw_locator` recorded in the normalized discussion. Standard-input imports use
+`stdin.md` as the original filename unless `--original-name` supplies a safe
+`.md` or `.txt` name. Canonical discussions use YAML frontmatter followed by one
+or more `# Document N` sections:
+
+```markdown
+---
+format_version: 1
+id: discussion-example
+type: discussion
+content_sha256: <hash-of-original-bytes>
+original_filename: conversation.md
+source_system: chatgpt
+capture_mode: file-import
+imported_at: 2026-08-01T12:00:00+00:00
+title: Conversation title
+locator: intransient://discussion-example
+raw_locator: sources/raw/discussion-example.md
+---
+
+# Document 1
+
+Original discussion text.
+```
+
+No absolute import path is stored. A valid existing Intransient envelope keeps
+its supplied discussion ID. Other IDs are deterministically derived from the
+original content hash.
+
+## Proposal runs
+
+Each `proposals/<run-id>.yaml` record contains format and run IDs, source ID and
+hash, provider/model/prompt/schema provenance, creation time, optional response
+ID, and the validated frozen-schema proposal nodes. Nodes remain `proposed`.
+Files are immutable. Optional raw provider responses live only beneath the
+ignored `.cache/provider-responses/` directory.
+
+## Review records
+
+`reviews/<run-id>--<provisional-id>.yaml` records exactly one immutable human
+outcome: `accepted`, `accepted-with-edits`, or `rejected`. It records review
+time, `reviewed_by: human`, the source and proposal identities, rejection reason
+when applicable, and every explicit acceptance override.
+
+## Confirmed knowledge
+
+Confirmed nodes are stored as `knowledge/<type>/<id>.md`. Their version 1
+frontmatter is human-readable and contains the complete review provenance:
+
+```markdown
+---
+format_version: 1
+id: decision-example
+type: decision
+state: confirmed
+statement: Use SQLite for the prototype.
+derivation: explicit-in-source
+confirmed_at: 2026-08-01T12:00:00+00:00
+confirmed_by: human
+source_ids:
+  - discussion-example
+source_sha256: <hash-of-original-source-bytes>
+proposal:
+  run_id: run-example
+  provisional_id: decision-proposed
+  provider: openai
+  model: gpt-5.6
+  prompt_version: distillation-v2
+  schema_version: "0.1"
+relationships:
+  - type: derived_from
+    target: discussion-example
+evidence:
+  - source_id: discussion-example
+    document: 1
+    text: Use SQLite for the prototype.
+artifact: null
+---
+
+# Use SQLite for the prototype.
+
+Confirmed project decision.
+```
+
+Artifact nodes replace `artifact: null` with `durable_locator` and
+`description`. Non-artifact nodes cannot retain artifact details. Numeric
+confidence is not part of the format.
+
+## Derived SQLite index
+
+`.cache/index.sqlite` contains sources, confirmed nodes, relationships,
+artifacts, canonical relative paths, and canonical content hashes. It is never
+authoritative. `intransient index rebuild` validates every canonical discussion
+and knowledge file, builds a temporary database, and atomically replaces the
+old index. A malformed canonical file aborts the rebuild with its path and an
+actionable error.
