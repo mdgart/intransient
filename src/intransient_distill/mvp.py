@@ -7,12 +7,24 @@ import sqlite3
 import tempfile
 import uuid
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import yaml
 
+from .capture import (
+    CAPTURE_ENVELOPE_VERSION,
+    CaptureEnvelope,
+    CaptureEnvelopeError,
+    CaptureMetadata,
+    CaptureRequest,
+    capture_identity,
+    content_type_for_name,
+    provenance,
+    request_provenance,
+)
 from .model import OpenAIProvider, Provider
 from .prompt import build_provider_input, canonical_document_locators, validate_prompt_version
 from .schema import load_output_schema
@@ -187,11 +199,13 @@ def _source_by_id(root: Path, source_id: str) -> tuple[Path, dict[str, Any], str
 def ingest(
     root: Path,
     input_path: Path,
-    source_system: str,
-    capture_mode: str,
-    title: str,
+    source_system: str = "manual",
+    capture_mode: str = "file-import",
+    title: str | None = None,
     clock: Clock = utc_now,
     original_name: str | None = None,
+    metadata: CaptureMetadata | None = None,
+    capture_id: str | None = None,
 ) -> dict[str, Any]:
     return ingest_bytes(
         root,
@@ -201,6 +215,8 @@ def ingest(
         capture_mode,
         title,
         clock,
+        metadata,
+        capture_id,
     )
 
 
@@ -208,20 +224,33 @@ def ingest_bytes(
     root: Path,
     data: bytes,
     original_name: str,
-    source_system: str,
-    capture_mode: str,
-    title: str,
+    source_system: str = "manual",
+    capture_mode: str = "file-import",
+    title: str | None = None,
     clock: Clock = utc_now,
+    metadata: CaptureMetadata | None = None,
+    capture_id: str | None = None,
 ) -> dict[str, Any]:
-    if not source_system.strip() or not capture_mode.strip() or not title.strip():
-        raise WorkspaceError("source system, capture mode, and title are required")
-    if not original_name or Path(original_name).name != original_name:
-        raise WorkspaceError(f"invalid original filename: {original_name!r}")
+    capture_metadata = metadata or CaptureMetadata(
+        source_system=source_system,
+        capture_mode=capture_mode,
+        title=title,
+    )
+    request = CaptureRequest(data, original_name, capture_metadata, capture_id)
+    try:
+        request.validate()
+    except CaptureEnvelopeError as exc:
+        raise WorkspaceError(str(exc)) from exc
+    workspace = _load_yaml(root / MANIFEST)
+    capture_metadata = capture_metadata.normalized(str(workspace["workspace_id"]))
+    title = capture_metadata.title or original_name
+    capture_metadata = replace(capture_metadata, title=title)
+    source_system = capture_metadata.source_system
+    capture_mode = capture_metadata.capture_mode
     suffix = Path(original_name).suffix.lower()
-    if suffix not in {".md", ".txt"}:
-        raise WorkspaceError("ingest accepts only .md and .txt files")
+    content_type = content_type_for_name(original_name)
     content_hash = _sha(data)
-    existing_id: str | None = None
+    supplied_id: str | None = request.capture_id
     body: str
     if suffix == ".md":
         try:
@@ -241,7 +270,7 @@ def ingest_bytes(
                 and DOCUMENT.search(text)
             ):
                 canonical_document_locators(text, candidate)
-                existing_id = candidate
+                supplied_id = supplied_id or candidate
                 body = text[match.end() :].strip()
             else:
                 body = f"# Document 1\n\n{text.rstrip()}"
@@ -252,43 +281,108 @@ def ingest_bytes(
             body = f"# Document 1\n\n{data.decode('utf-8').rstrip()}"
         except UnicodeDecodeError as exc:
             raise WorkspaceError("Text source must be UTF-8") from exc
+    capture_id = supplied_id or capture_identity(
+        content_hash,
+        original_name,
+        content_type,
+        capture_metadata,
+    )
+    incoming = request_provenance(original_name, content_type, capture_metadata)
+    blob_locator: str | None = None
     for discussion_path in _discussion_files(root):
-        metadata, _ = _parse_markdown(discussion_path)
-        if metadata.get("content_sha256") == content_hash:
-            return metadata
-    source_id = _slug(existing_id or f"discussion-{content_hash[:16]}", "source ID")
+        existing, _ = _parse_markdown(discussion_path)
+        try:
+            existing_envelope = CaptureEnvelope.from_dict(existing)
+        except CaptureEnvelopeError as exc:
+            raise WorkspaceError(f"malformed canonical file {discussion_path}: {exc}") from exc
+        established = provenance(existing_envelope, existing.get("title"))
+        if "capture_schema_version" not in existing and established["workspace_id"] is None:
+            established["workspace_id"] = incoming["workspace_id"]
+        differences = {
+            key: (established.get(key), incoming.get(key))
+            for key in incoming
+            if established.get(key) != incoming.get(key)
+        }
+        same_content = existing_envelope.content_sha256 == content_hash
+        if same_content and blob_locator is None:
+            blob_locator = existing_envelope.raw_locator
+        if existing_envelope.id == capture_id:
+            if same_content and not differences:
+                return existing
+            fields = "content_sha256" if not same_content else ", ".join(sorted(differences))
+            raise WorkspaceError(
+                f"capture identity conflict for {capture_id}: {fields}; "
+                "the existing capture and content blob were not changed"
+            )
+        if same_content and not differences:
+            return existing
+    source_id = _slug(capture_id, "source ID")
     destination = root / "sources/discussions" / f"{source_id}.md"
     if destination.exists():
-        metadata, _ = _parse_markdown(destination)
-        if metadata.get("content_sha256") != content_hash:
-            raise WorkspaceError(f"source ID collision: {source_id} already has different content")
-        return metadata
-    raw_name = f"{source_id}{suffix}"
-    raw_path = root / "sources/raw" / raw_name
-    if raw_path.exists() and raw_path.read_bytes() != data:
-        raise WorkspaceError(f"raw source collision: {raw_name}")
-    metadata = {
+        raise WorkspaceError(f"capture identity collision: {source_id}")
+    raw_locator = blob_locator or f"sources/raw/sha256-{content_hash}"
+    raw_path = root / raw_locator
+    if raw_path.exists():
+        if _sha(raw_path.read_bytes()) != content_hash:
+            raise WorkspaceError(f"content blob hash mismatch: {raw_locator}")
+    else:
+        _atomic_write(raw_path, data)
+    captured_at = _timestamp(clock)
+    envelope = CaptureEnvelope(
+        capture_schema_version=CAPTURE_ENVELOPE_VERSION,
+        id=source_id,
+        source_system=source_system,
+        capture_mode=capture_mode,
+        captured_at=captured_at,
+        original_filename=original_name,
+        content_type=content_type,
+        content_sha256=content_hash,
+        raw_locator=raw_locator,
+        workspace_id=capture_metadata.workspace_id,
+        project_id=capture_metadata.project_id,
+        source_provider=capture_metadata.source_provider,
+        source_product=capture_metadata.source_product,
+        source_surface=capture_metadata.source_surface,
+        occurred_at=capture_metadata.occurred_at,
+        occurred_from=capture_metadata.occurred_from,
+        occurred_to=capture_metadata.occurred_to,
+        external_conversation_id=capture_metadata.external_conversation_id,
+        source_locator=capture_metadata.source_locator,
+    )
+    record = {
         "format_version": FORMAT_VERSION,
-        "id": source_id,
         "type": "discussion",
-        "content_sha256": content_hash,
-        "original_filename": original_name,
-        "source_system": source_system,
-        "capture_mode": capture_mode,
-        "imported_at": _timestamp(clock),
+        **envelope.to_dict(),
+        "imported_at": captured_at,
         "title": title,
         "locator": f"intransient://{source_id}",
-        "raw_locator": f"sources/raw/{raw_name}",
     }
-    _atomic_write(raw_path, data)
-    _atomic_text(destination, _markdown(metadata, body))
+    _atomic_text(destination, _markdown(record, body))
     try:
         rebuild_index(root)
     except Exception as exc:
         raise WorkspaceError(
             f"source was saved, but index refresh failed; run 'intransient index rebuild': {exc}"
         ) from exc
-    return metadata
+    return record
+
+
+class WorkspaceCaptureService:
+    """Provider-neutral capture sink shared by CLI and future connector adapters."""
+
+    def __init__(self, root: Path, clock: Clock = utc_now) -> None:
+        self.root = root
+        self.clock = clock
+
+    def submit(self, request: CaptureRequest) -> dict[str, object]:
+        return ingest_bytes(
+            self.root,
+            request.content,
+            request.original_name,
+            clock=self.clock,
+            metadata=request.metadata,
+            capture_id=request.capture_id,
+        )
 
 
 def propose(
@@ -546,7 +640,33 @@ def rebuild_index(root: Path) -> Path:
         connection = sqlite3.connect(temporary_path)
         connection.executescript(
             """
-            CREATE TABLE sources(id TEXT PRIMARY KEY, title TEXT, path TEXT, content_hash TEXT);
+            PRAGMA user_version = 2;
+            CREATE TABLE content_blobs(
+              content_hash TEXT PRIMARY KEY,
+              raw_locator TEXT NOT NULL
+            );
+            CREATE TABLE sources(
+              id TEXT PRIMARY KEY,
+              title TEXT,
+              path TEXT,
+              content_hash TEXT,
+              canonical_hash TEXT,
+              source_system TEXT,
+              capture_mode TEXT,
+              captured_at TEXT,
+              occurred_at TEXT,
+              occurred_from TEXT,
+              occurred_to TEXT,
+              source_provider TEXT,
+              source_product TEXT,
+              source_surface TEXT,
+              external_conversation_id TEXT,
+              workspace_id TEXT,
+              project_id TEXT,
+              source_locator TEXT,
+              original_filename TEXT,
+              content_type TEXT
+            );
             CREATE TABLE nodes(
               id TEXT PRIMARY KEY, type TEXT, statement TEXT, path TEXT, content_hash TEXT
             );
@@ -557,16 +677,45 @@ def rebuild_index(root: Path) -> Path:
         )
         for path in _discussion_files(root):
             metadata, _ = _parse_markdown(path)
-            source_id = metadata.get("id")
-            if not isinstance(source_id, str) or not SAFE_ID.fullmatch(source_id):
-                raise WorkspaceError(f"malformed canonical file {path}: invalid source ID")
+            try:
+                envelope = CaptureEnvelope.from_dict(metadata)
+            except CaptureEnvelopeError as exc:
+                raise WorkspaceError(f"malformed canonical file {path}: {exc}") from exc
+            raw_path = root / envelope.raw_locator
+            if not raw_path.is_file():
+                raise WorkspaceError(
+                    f"malformed canonical file {path}: missing content blob {envelope.raw_locator}"
+                )
+            if _sha(raw_path.read_bytes()) != envelope.content_sha256:
+                raise WorkspaceError(f"malformed canonical file {path}: content blob hash mismatch")
             connection.execute(
-                "INSERT INTO sources VALUES (?, ?, ?, ?)",
+                "INSERT OR IGNORE INTO content_blobs VALUES (?, ?)",
+                (envelope.content_sha256, envelope.raw_locator),
+            )
+            connection.execute(
+                "INSERT INTO sources VALUES "
+                "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
-                    source_id,
+                    envelope.id,
                     metadata.get("title", ""),
                     str(path.relative_to(root)),
+                    envelope.content_sha256,
                     _sha(path.read_bytes()),
+                    envelope.source_system,
+                    envelope.capture_mode,
+                    envelope.captured_at,
+                    envelope.occurred_at,
+                    envelope.occurred_from,
+                    envelope.occurred_to,
+                    envelope.source_provider,
+                    envelope.source_product,
+                    envelope.source_surface,
+                    envelope.external_conversation_id,
+                    envelope.workspace_id,
+                    envelope.project_id,
+                    envelope.source_locator,
+                    envelope.original_filename,
+                    envelope.content_type,
                 ),
             )
         for path in _knowledge_files(root):
@@ -647,16 +796,67 @@ def rebuild_index(root: Path) -> Path:
 
 def _connect(root: Path) -> sqlite3.Connection:
     index = root / ".cache/index.sqlite"
-    if not index.exists():
+    required_source_columns = {
+        "id",
+        "source_provider",
+        "source_product",
+        "source_surface",
+        "capture_mode",
+        "content_type",
+        "occurred_at",
+    }
+    if index.exists():
+        try:
+            with sqlite3.connect(index) as existing:
+                columns = {
+                    row[1] for row in existing.execute("PRAGMA table_info(sources)").fetchall()
+                }
+                tables = {
+                    row[0]
+                    for row in existing.execute(
+                        "SELECT name FROM sqlite_master WHERE type = 'table'"
+                    ).fetchall()
+                }
+        except sqlite3.DatabaseError:
+            columns = set()
+            tables = set()
+    else:
+        columns = set()
+        tables = set()
+    if not required_source_columns.issubset(columns) or "content_blobs" not in tables:
         rebuild_index(root)
     connection = sqlite3.connect(index)
     connection.row_factory = sqlite3.Row
     return connection
 
 
-def list_sources(root: Path) -> list[dict[str, Any]]:
+def list_sources(
+    root: Path,
+    source_provider: str | None = None,
+    source_product: str | None = None,
+    workspace_id: str | None = None,
+    project_id: str | None = None,
+) -> list[dict[str, Any]]:
+    query = (
+        "SELECT s.*, b.raw_locator FROM sources s "
+        "JOIN content_blobs b ON b.content_hash = s.content_hash WHERE 1 = 1"
+    )
+    parameters: list[str] = []
+    if source_provider:
+        query += " AND s.source_provider = ?"
+        parameters.append(source_provider)
+    if source_product:
+        query += " AND s.source_product = ?"
+        parameters.append(source_product)
+    if workspace_id:
+        query += " AND s.workspace_id = ?"
+        parameters.append(workspace_id)
+    if project_id:
+        query += " AND s.project_id = ?"
+        parameters.append(project_id)
+    query += " ORDER BY s.id"
     with _connect(root) as connection:
-        return [dict(row) for row in connection.execute("SELECT * FROM sources ORDER BY id")]
+        return [dict(row) for row in connection.execute(query, parameters)]
 
 
 def show_source(root: Path, source_id: str) -> dict[str, Any]:

@@ -243,7 +243,7 @@ def test_source_id_collision_and_path_traversal_fail(tmp_path: Path) -> None:
     second.write_text("---\nid: discussion-same\n---\n# Document 1\nSecond", encoding="utf-8")
     ingest(root, first, "test", "file-import", "First", fixed_clock)
 
-    with pytest.raises(WorkspaceError, match="source ID collision"):
+    with pytest.raises(WorkspaceError, match="capture identity conflict"):
         ingest(root, second, "test", "file-import", "Second", fixed_clock)
     with pytest.raises(WorkspaceError, match="invalid source ID"):
         show_source(root, "../escape")

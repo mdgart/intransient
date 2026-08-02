@@ -24,7 +24,8 @@ watcher, autonomous capture, or multi-user database.
 - `intransient` is the product CLI and human-review interface.
 - `workspace.yaml` marks a workspace and records stable workspace identity.
 - `sources/raw/` preserves imported bytes; `sources/discussions/` holds
-  normalized transcripts accepted by the frozen distillation input boundary.
+  Capture Envelope v1 metadata and normalized transcripts accepted by the
+  frozen distillation input boundary.
 - `proposals/` contains immutable validated proposal runs.
 - `reviews/` contains immutable human review actions.
 - `knowledge/` contains confirmed Markdown nodes grouped by the four frozen
@@ -47,8 +48,11 @@ write completes. If refresh fails, the canonical record remains intact and the
 CLI directs the user to run `intransient index rebuild`.
 
 Proposal and review filenames are unique and never overwritten. Raw imports are
-content-addressed through their discussion identity. Reimporting identical
-bytes returns the existing source; an ID collision with different bytes fails.
+content-addressed by byte hash, while capture records have independent,
+retry-stable identities. Reimporting identical bytes with identical normalized
+provenance returns the existing capture. Different provenance creates a new
+capture pointing to the existing immutable blob. Reusing an explicit capture
+identity with different bytes or immutable fields fails without mutation.
 
 ## Machine and agent safety contract
 
@@ -76,6 +80,7 @@ the trust boundary.
 - Workspaces are single-user and local; permissions and concurrent editing are
   not implemented.
 - There is no background capture, synchronization, or connector lifecycle.
+- There is no provenance-amendment or mutable metadata-merge operation.
 - Stable confirmed IDs are human-controlled but workspace-local.
 - The CLI does not merge proposals automatically or infer missing supersession
   targets.

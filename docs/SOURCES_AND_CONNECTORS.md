@@ -10,8 +10,13 @@ the same Intransient workspace.
 Project knowledge belongs to the project and its users, not to the AI provider
 that happened to create it.
 
-This document defines the intended ingestion and access model. It does not
-authorize connector implementation during the current distillation spike.
+This document defines the intended ingestion and access model. The minimal
+capture submission contract is now implemented, but provider-specific connector
+work still requires its own explicit scope and authorization.
+
+The implemented minimal source metadata and adapter submission boundary are
+defined in [Provider-neutral capture foundation](CAPTURE_FOUNDATION.md). That
+foundation does not implement any provider-specific connector.
 
 ## Core model
 
@@ -134,6 +139,15 @@ schema remains undecided, but the required semantics are:
 
 The original source must remain distinguishable from normalized text and from
 AI-generated summaries.
+
+The implemented local foundation separates the immutable content blob from the
+capture record. Identical bytes are stored once by content hash, but every
+authorized source association remains a separate capture when its provider,
+product, workspace/project, connector, or other normalized provenance differs.
+This is expected when ChatGPT, Claude, Codex, manual ingestion, or multiple
+workspaces legitimately reference the same material. Capture metadata is not
+silently merged. Explicit, auditable provenance amendments require a future
+design.
 
 This record belongs to Intransient only. It must not be shared with the
 portable-binding or conformance experiments.
