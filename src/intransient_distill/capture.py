@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import hashlib
+import json
 import re
-from dataclasses import asdict, dataclass
-from datetime import datetime
+from dataclasses import asdict, dataclass, replace
+from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from typing import Protocol
 
@@ -40,6 +42,7 @@ class CaptureMetadata:
     occurred_from: str | None = None
     occurred_to: str | None = None
     external_conversation_id: str | None = None
+    workspace_id: str | None = None
     project_id: str | None = None
     source_locator: str | None = None
 
@@ -60,12 +63,26 @@ class CaptureMetadata:
         if self.occurred_at and self.occurred_from:
             raise CaptureEnvelopeError("occurred_at cannot be combined with an occurred time range")
 
+    def normalized(self, default_workspace_id: str | None = None) -> CaptureMetadata:
+        self.validate()
+        values = {
+            field: (_normalize_timestamp(value) if field.startswith("occurred_") else value.strip())
+            if value is not None
+            else None
+            for field, value in asdict(self).items()
+        }
+        values["workspace_id"] = values["workspace_id"] or default_workspace_id
+        normalized = replace(self, **values)
+        normalized.validate()
+        return normalized
+
 
 @dataclass(frozen=True)
 class CaptureRequest:
     content: bytes
     original_name: str
     metadata: CaptureMetadata
+    capture_id: str | None = None
 
     def validate(self) -> None:
         if not isinstance(self.content, bytes):
@@ -74,6 +91,8 @@ class CaptureRequest:
             raise CaptureEnvelopeError(f"invalid original filename: {self.original_name!r}")
         if Path(self.original_name).suffix.lower() not in {".md", ".txt"}:
             raise CaptureEnvelopeError("capture accepts only .md and .txt content")
+        if self.capture_id is not None and not CAPTURE_ID.fullmatch(self.capture_id):
+            raise CaptureEnvelopeError(f"invalid capture ID: {self.capture_id!r}")
         self.metadata.validate()
 
 
@@ -135,6 +154,7 @@ class CaptureEnvelope:
             occurred_from=self.occurred_from,
             occurred_to=self.occurred_to,
             external_conversation_id=self.external_conversation_id,
+            workspace_id=self.workspace_id,
             project_id=self.project_id,
             source_locator=self.source_locator,
         )
@@ -192,6 +212,7 @@ PROVENANCE_FIELDS = (
     "occurred_from",
     "occurred_to",
     "external_conversation_id",
+    "workspace_id",
     "source_locator",
 )
 
@@ -199,3 +220,41 @@ PROVENANCE_FIELDS = (
 def provenance(envelope: CaptureEnvelope, title: str | None) -> dict[str, object]:
     values = envelope.to_dict()
     return {"title": title, **{field: values.get(field) for field in PROVENANCE_FIELDS}}
+
+
+def capture_identity(
+    content_sha256: str,
+    original_name: str,
+    content_type: str,
+    metadata: CaptureMetadata,
+) -> str:
+    """Derive retry-stable capture identity without using the generated capture timestamp."""
+    values = {
+        "content_sha256": content_sha256,
+        "original_filename": original_name,
+        "content_type": content_type,
+        **asdict(metadata),
+    }
+    encoded = json.dumps(values, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return f"discussion-capture-{hashlib.sha256(encoded.encode()).hexdigest()[:24]}"
+
+
+def request_provenance(
+    original_name: str,
+    content_type: str,
+    metadata: CaptureMetadata,
+) -> dict[str, object]:
+    values = asdict(metadata)
+    return {
+        "title": metadata.title,
+        "original_filename": original_name,
+        "content_type": content_type,
+        **{field: values.get(field) for field in PROVENANCE_FIELDS if field in values},
+    }
+
+
+def _normalize_timestamp(value: str) -> str:
+    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if parsed.tzinfo is not None:
+        parsed = parsed.astimezone(UTC)
+    return parsed.isoformat()

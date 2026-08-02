@@ -20,8 +20,11 @@ make any content project truth.
 
 ## Capture Envelope v1
 
-Capture Envelope v1 is a small, flat metadata record around one captured
-payload. Optional fields remain absent rather than being guessed.
+Capture Envelope v1 is a small, flat capture record that references one
+immutable content blob. Optional fields remain absent rather than being
+guessed. The content blob owns the raw locator and integrity hash; the envelope
+owns the provenance of one authorized capture occurrence or source
+association. Multiple envelopes may reference the same blob.
 
 | Field | Required | Semantics |
 | --- | --- | --- |
@@ -49,23 +52,37 @@ and backward-compatible `imported_at` field. Categories are descriptive strings
 rather than a closed provider/product enumeration, so unknown future products
 remain representable. Numeric confidence is not part of capture metadata.
 
-## Identity and duplicate semantics
+## Content and capture identity
 
-Raw identity remains content-based unless a valid normalized Intransient
-discussion ID is supplied. Capture never mutates the original bytes.
+Content identity is the SHA-256 digest of the exact source bytes. A content blob
+is immutable and stored once per digest. Existing raw source locators remain
+valid; new blobs use a content-addressed locator.
 
-For an already captured content hash:
+Capture identity is separate. Unless a connector supplies an explicit stable
+`capture_id`, Intransient deterministically derives one from the content hash,
+safe original filename and content type, and normalized capture metadata. The
+normalized metadata includes source system, capture mode, title, provider,
+product, surface, occurrence time, external ID, workspace/project association,
+and source locator. It excludes the Intransient-generated `captured_at`, so a
+retry occurring later remains idempotent. Whitespace and equivalent aware ISO
+8601 occurrence timestamps are normalized before identity is calculated.
 
-- identical stable provenance is idempotent and returns the established source;
-- newly supplied optional metadata fails with an explicit `additional metadata`
-  error;
-- changed established metadata fails with an explicit `conflicting provenance`
-  error; and
-- neither failure edits the canonical envelope or raw bytes.
+The exact duplicate semantics are:
 
-Capture timestamps and workspace identity do not make a recapture distinct.
-This conservative rule avoids a silent metadata merge. A future explicit,
-auditable provenance-amendment operation may be added after dogfooding.
+- identical bytes plus identical normalized capture metadata reuse the existing
+  capture record and blob;
+- identical bytes plus meaningfully different provenance, source,
+  workspace/project, or connector metadata create another immutable capture
+  record that references the existing blob;
+- reuse of an explicit capture identity with different content or conflicting
+  immutable fields fails without changing the existing capture or blob; and
+- a shared external conversation ID does not itself identify a capture, so an
+  evolving conversation may produce multiple immutable snapshots.
+
+This permits ChatGPT, Claude, Codex, manual imports, and multiple workspaces to
+legitimately reference identical content while preserving every authorized
+provenance path. Metadata is never silently merged. A complete, explicit,
+auditable provenance-amendment operation remains future work.
 
 ## Connector contract
 
@@ -84,6 +101,7 @@ request = CaptureRequest(
         external_conversation_id="external-id",
         source_locator="https://example.com/conversation",
     ),
+    capture_id="discussion-adapter-stable-event-id",  # optional
 )
 result = WorkspaceCaptureService(workspace).submit(request)
 ```
@@ -107,8 +125,9 @@ intransient ingest conversation.md \
   --occurred-at 2026-08-01T12:00:00Z
 ```
 
-`intransient sources list` can filter exact provider and product categories with
-`--source-provider` and `--source-product`.
+`intransient sources list` can filter exact provider, product, workspace
+association, and project categories with `--source-provider`,
+`--source-product`, `--capture-workspace-id`, and `--project-id`.
 
 ## Privacy and authorization
 

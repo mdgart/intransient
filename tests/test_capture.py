@@ -27,6 +27,7 @@ from intransient_distill.mvp import (
 from intransient_distill.product_cli import main
 
 NOW = datetime(2026, 8, 2, 1, 2, 3, tzinfo=UTC)
+LATER = datetime(2026, 8, 2, 2, 3, 4, tzinfo=UTC)
 
 
 def fixed_clock() -> datetime:
@@ -181,34 +182,128 @@ def test_metadata_is_indexed_and_filterable_for_unknown_products(tmp_path: Path)
     assert list_sources(root, source_product="ChatGPT") == []
 
 
-def test_duplicate_metadata_semantics_are_explicit_and_non_mutating(tmp_path: Path) -> None:
+def test_identical_capture_is_idempotent_and_reuses_one_blob(tmp_path: Path) -> None:
     root = workspace(tmp_path)
     service = WorkspaceCaptureService(root, fixed_clock)
     original = b"Duplicate payload.\n"
     first_request = CaptureRequest(original, "duplicate.md", metadata())
     first = service.submit(first_request)
-    canonical = root / "sources/discussions" / f"{first['id']}.md"
+
+    identical = WorkspaceCaptureService(root, lambda: LATER).submit(first_request)
+
+    assert identical == first
+    assert identical["captured_at"] == NOW.isoformat()
+    assert len(list((root / "sources/discussions").glob("*.md"))) == 1
+    assert len(list((root / "sources/raw").iterdir())) == 1
+
+
+def test_same_blob_preserves_manual_and_chatgpt_captures(tmp_path: Path) -> None:
+    root = workspace(tmp_path)
+    service = WorkspaceCaptureService(root, fixed_clock)
+    original = b"Shared payload.\n"
+
+    manual = service.submit(
+        CaptureRequest(
+            original,
+            "shared.md",
+            CaptureMetadata(source_system="manual", capture_mode="file-import"),
+        )
+    )
+    chatgpt = service.submit(CaptureRequest(original, "shared.md", metadata()))
+
+    assert manual["id"] != chatgpt["id"]
+    assert manual["raw_locator"] == chatgpt["raw_locator"]
+    assert len(list((root / "sources/discussions").glob("*.md"))) == 2
+    assert len(list((root / "sources/raw").iterdir())) == 1
+    assert (root / str(manual["raw_locator"])).read_bytes() == original
+
+
+def test_same_blob_preserves_workspace_and_ai_product_provenance(tmp_path: Path) -> None:
+    root = workspace(tmp_path)
+    service = WorkspaceCaptureService(root, fixed_clock)
+    original = b"Cross-tool shared payload.\n"
+
+    captures = [
+        service.submit(
+            CaptureRequest(
+                original,
+                "shared.txt",
+                metadata(
+                    workspace_id="workspace-one",
+                    source_provider="Anthropic",
+                    source_product="Claude Code",
+                ),
+            )
+        ),
+        service.submit(
+            CaptureRequest(
+                original,
+                "shared.txt",
+                metadata(
+                    workspace_id="workspace-two",
+                    source_provider="OpenAI",
+                    source_product="Codex",
+                ),
+            )
+        ),
+    ]
+
+    assert len({capture["id"] for capture in captures}) == 2
+    assert len({capture["raw_locator"] for capture in captures}) == 1
+    assert [row["id"] for row in list_sources(root, workspace_id="workspace-one")] == [
+        captures[0]["id"]
+    ]
+    assert [row["id"] for row in list_sources(root, source_product="Codex")] == [captures[1]["id"]]
+    assert len(list_sources(root)) == 2
+
+
+def test_explicit_capture_identity_conflict_is_rejected_without_mutation(
+    tmp_path: Path,
+) -> None:
+    root = workspace(tmp_path)
+    service = WorkspaceCaptureService(root, fixed_clock)
+    capture_id = "discussion-explicit-capture"
+    first = service.submit(
+        CaptureRequest(b"Original bytes.\n", "capture.md", metadata(), capture_id)
+    )
+    canonical = root / "sources/discussions" / f"{capture_id}.md"
     raw = root / str(first["raw_locator"])
     canonical_before = canonical.read_bytes()
     raw_before = raw.read_bytes()
 
-    identical = service.submit(first_request)
-    assert identical == first
-
-    minimal_metadata = metadata(source_locator=None)
-    minimal_root = tmp_path / "minimal"
-    initialize(minimal_root, "Minimal", fixed_clock)
-    minimal_service = WorkspaceCaptureService(minimal_root, fixed_clock)
-    minimal_service.submit(CaptureRequest(original, "duplicate.md", minimal_metadata))
-    with pytest.raises(WorkspaceError, match="additional metadata.*source_locator"):
-        minimal_service.submit(first_request)
-
-    with pytest.raises(WorkspaceError, match="conflicting provenance.*source_provider"):
+    with pytest.raises(WorkspaceError, match="capture identity conflict.*content_sha256"):
+        service.submit(CaptureRequest(b"Changed bytes.\n", "capture.md", metadata(), capture_id))
+    with pytest.raises(WorkspaceError, match="capture identity conflict.*source_provider"):
         service.submit(
-            CaptureRequest(original, "duplicate.md", metadata(source_provider="Anthropic"))
+            CaptureRequest(
+                b"Original bytes.\n",
+                "capture.md",
+                metadata(source_provider="Anthropic"),
+                capture_id,
+            )
         )
+
     assert canonical.read_bytes() == canonical_before
     assert raw.read_bytes() == raw_before
+    assert len(list((root / "sources/discussions").glob("*.md"))) == 1
+    assert len(list((root / "sources/raw").iterdir())) == 1
+
+
+def test_evolving_external_conversation_creates_immutable_snapshots(tmp_path: Path) -> None:
+    root = workspace(tmp_path)
+    service = WorkspaceCaptureService(root, fixed_clock)
+
+    first = service.submit(CaptureRequest(b"Turn one.\n", "conversation.md", metadata()))
+    second = service.submit(
+        CaptureRequest(b"Turn one.\nTurn two.\n", "conversation.md", metadata())
+    )
+
+    assert first["external_conversation_id"] == second["external_conversation_id"]
+    assert first["id"] != second["id"]
+    assert first["content_sha256"] != second["content_sha256"]
+    assert (root / str(first["raw_locator"])).read_bytes() == b"Turn one.\n"
+    assert (root / str(second["raw_locator"])).read_bytes() == b"Turn one.\nTurn two.\n"
+    assert len(list_sources(root, source_provider="OpenAI")) == 2
 
 
 def test_legacy_workspace_source_and_index_migrate_on_rebuild(tmp_path: Path) -> None:
@@ -248,5 +343,7 @@ def test_legacy_workspace_source_and_index_migrate_on_rebuild(tmp_path: Path) ->
     assert rows[0]["source_provider"] is None
     with sqlite3.connect(index) as connection:
         columns = {row[1] for row in connection.execute("PRAGMA table_info(sources)")}
+        blob_count = connection.execute("SELECT COUNT(*) FROM content_blobs").fetchone()[0]
     assert {"source_provider", "source_product", "capture_mode"}.issubset(columns)
+    assert blob_count == 1
     assert (root / raw_locator).read_bytes() == original

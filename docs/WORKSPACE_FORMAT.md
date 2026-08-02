@@ -37,8 +37,12 @@ workspace_id: workspace-<uuid>
 
 ## Sources
 
-Imported file or standard-input bytes are preserved exactly at the relative
-`raw_locator` recorded in the normalized discussion. Standard-input imports use
+Imported file or standard-input bytes are preserved exactly in an immutable
+content blob at the relative `raw_locator` recorded in the normalized
+discussion. A blob is identified by its SHA-256 hash and identical bytes are
+stored only once. Multiple capture discussions may reference that blob while
+retaining distinct provider, product, workspace, project, or source provenance.
+Standard-input imports use
 `stdin.md` as the original filename unless `--original-name` supplies a safe
 `.md` or `.txt` name. Canonical discussions use YAML frontmatter followed by one
 or more `# Document N` sections:
@@ -64,7 +68,7 @@ external_conversation_id: optional-external-id
 source_locator: https://example.com/conversation
 title: Conversation title
 locator: intransient://discussion-example
-raw_locator: sources/raw/discussion-example.md
+raw_locator: sources/raw/sha256-<hash-of-original-bytes>
 ---
 
 # Document 1
@@ -72,10 +76,14 @@ raw_locator: sources/raw/discussion-example.md
 Original discussion text.
 ```
 
-No absolute import path is stored. A valid existing Intransient envelope keeps
-its supplied discussion ID. Other IDs are deterministically derived from the
-original content hash. Capture Envelope v1 and its duplicate-provenance rules
-are defined in [Provider-neutral capture foundation](CAPTURE_FOUNDATION.md).
+No absolute import path is stored. Existing raw sources and their locators
+remain valid. A valid existing Intransient envelope keeps its supplied
+discussion ID. Other capture IDs are deterministically derived from the content
+hash and normalized capture metadata; the generated capture timestamp is not
+part of identity. SQLite derives a many-captures-to-one-blob index from these
+canonical files and lazily rebuilds older indexes that lack the blob table.
+Capture Envelope v1 and its duplicate rules are defined in
+[Provider-neutral capture foundation](CAPTURE_FOUNDATION.md).
 
 ## Proposal runs
 

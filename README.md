@@ -71,6 +71,9 @@ relationship index. See [MVP architecture](docs/MVP_ARCHITECTURE.md) and the
 [provider-neutral capture foundation](docs/CAPTURE_FOUNDATION.md) defines how
 future authorized browser, CLI, and IDE adapters submit immutable source bytes
 and provenance without turning captured activity into confirmed knowledge.
+Content bytes are deduplicated by hash independently from capture records, so
+multiple tools or workspace associations can preserve distinct provenance paths
+to one immutable blob without silently merging metadata.
 
 Install the checkout and initialize a workspace:
 

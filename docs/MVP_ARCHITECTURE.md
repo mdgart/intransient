@@ -48,10 +48,11 @@ write completes. If refresh fails, the canonical record remains intact and the
 CLI directs the user to run `intransient index rebuild`.
 
 Proposal and review filenames are unique and never overwritten. Raw imports are
-content-addressed through their discussion identity. Reimporting identical
-bytes with identical provenance returns the existing source; additional or
-conflicting provenance fails without editing the established capture. An ID
-collision with different bytes also fails.
+content-addressed by byte hash, while capture records have independent,
+retry-stable identities. Reimporting identical bytes with identical normalized
+provenance returns the existing capture. Different provenance creates a new
+capture pointing to the existing immutable blob. Reusing an explicit capture
+identity with different bytes or immutable fields fails without mutation.
 
 ## Machine and agent safety contract
 
@@ -79,6 +80,7 @@ the trust boundary.
 - Workspaces are single-user and local; permissions and concurrent editing are
   not implemented.
 - There is no background capture, synchronization, or connector lifecycle.
+- There is no provenance-amendment or mutable metadata-merge operation.
 - Stable confirmed IDs are human-controlled but workspace-local.
 - The CLI does not merge proposals automatically or infer missing supersession
   targets.

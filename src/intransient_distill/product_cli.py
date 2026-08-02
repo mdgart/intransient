@@ -55,6 +55,8 @@ def _parser() -> argparse.ArgumentParser:
     ingest_parser.add_argument("--external-conversation-id")
     ingest_parser.add_argument("--source-locator")
     ingest_parser.add_argument("--occurred-at")
+    ingest_parser.add_argument("--capture-id")
+    ingest_parser.add_argument("--capture-workspace-id")
     ingest_parser.add_argument("--project-id")
     ingest_parser.add_argument(
         "--original-name",
@@ -110,6 +112,8 @@ def _parser() -> argparse.ArgumentParser:
     sources_list = sources.add_parser("list")
     sources_list.add_argument("--source-provider")
     sources_list.add_argument("--source-product")
+    sources_list.add_argument("--capture-workspace-id")
+    sources_list.add_argument("--project-id")
     _workspace_argument(sources_list)
     sources_show = sources.add_parser("show")
     sources_show.add_argument("source_id")
@@ -159,6 +163,7 @@ def main(argv: list[str] | None = None, stdin: BinaryIO | None = None) -> int:
                 source_product=args.source_product,
                 source_surface=args.source_surface,
                 external_conversation_id=args.external_conversation_id,
+                workspace_id=args.capture_workspace_id,
                 project_id=args.project_id,
                 source_locator=args.source_locator,
                 occurred_at=args.occurred_at,
@@ -169,7 +174,7 @@ def main(argv: list[str] | None = None, stdin: BinaryIO | None = None) -> int:
             else:
                 content = args.file.read_bytes()
             value = WorkspaceCaptureService(root).submit(
-                CaptureRequest(content, original_name, metadata)
+                CaptureRequest(content, original_name, metadata, args.capture_id)
             )
         elif args.command == "propose":
             value = propose(root, args.source_id, args.model, args.prompt_version)
@@ -205,7 +210,13 @@ def main(argv: list[str] | None = None, stdin: BinaryIO | None = None) -> int:
             value = str(rebuild_index(root))
         elif args.command == "sources":
             value = (
-                list_sources(root, args.source_provider, args.source_product)
+                list_sources(
+                    root,
+                    args.source_provider,
+                    args.source_product,
+                    args.capture_workspace_id,
+                    args.project_id,
+                )
                 if args.action == "list"
                 else show_source(root, args.source_id)
             )
