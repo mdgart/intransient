@@ -1,4 +1,4 @@
-# Browser capture technical preview
+# Browser capture technical preview and completeness spike
 
 ## Scope
 
@@ -7,7 +7,7 @@ visible state of one ChatGPT conversation:
 
 ```text
 ChatGPT conversation
-→ click “Remember this conversation”
+→ click “Remember loaded messages”
 → authenticated loopback receiver
 → CaptureRequest / WorkspaceCaptureService
 → immutable content blob and capture record
@@ -18,6 +18,12 @@ This is a developer-installed technical preview, not a browser-store release or
 a claim of universal ChatGPT compatibility. Capture creates source evidence
 only. It does not invoke a model, generate a proposal, confirm knowledge,
 modify knowledge, or enable automatic/background capture.
+
+That preview is complete. The current experimental spike adds a separate
+**Collect reachable conversation (Experimental)** action that scrolls through
+rendered DOM windows, reconciles stable message IDs when available, restores
+the original scroll position, and shows a coverage result before submission.
+See [ChatGPT capture-completeness spike](CHATGPT_CAPTURE_COMPLETENESS_SPIKE.md).
 
 ## Architecture and HTTP contract
 
@@ -98,7 +104,7 @@ rotate credentials without asking the user to copy a token.
 1. Open an authenticated conversation page beneath `https://chatgpt.com/c/…`.
 2. Open the Intransient extension. It should identify ChatGPT and the connected
    workspace.
-3. Click **Remember this conversation**.
+3. Click **Remember loaded messages**.
 4. The popup reports the number of currently loaded messages and the user and
    assistant role counts. Repeating the unchanged capture reports **Already
    remembered** as a successful idempotent result with the same counts.
@@ -129,6 +135,14 @@ unrelated page text. It strips URL query strings/fragments and sanitizes
 generated `.md` names. No generated capture timestamp enters the transcript
 bytes.
 
+The experimental collector does not replace this path. It probes stable IDs on
+semantic message elements or ancestors, observes overlapping windows while
+scrolling, and uses a browser-independent directed-chain reconciler. It stops
+truthfully for missing IDs, streaming responses, gaps, conflicts, mutation,
+limits, cancellation, or DOM detachment. Every result is previewed before save;
+partial or unknown results require an explicit **Save partial snapshot anyway**
+action.
+
 The existing Capture Envelope model remains authoritative:
 
 - identical visible Markdown plus identical normalized provenance is
@@ -150,6 +164,11 @@ attachment contents, private model reasoning, provider-side tool activity that
 the page does not expose, or another tab. Very long conversations may exceed
 the 2 MiB request limit. ChatGPT can change its DOM without notice; semantic
 selectors reduce but do not eliminate that fragility.
+
+Even a successful experimental result means only **reachable active branch
+collected**. It does not prove a provider-complete export. Stable-ID behavior
+and long-conversation virtualization still require the documented manual
+authenticated-browser validation.
 
 If connection testing fails:
 

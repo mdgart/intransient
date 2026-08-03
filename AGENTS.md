@@ -69,35 +69,39 @@ The following foundations have been implemented:
 * Capture Envelope v1.
 * Immutable content blobs separated from capture records.
 * A shared `CaptureRequest` and `CaptureSink` connector boundary.
+* The explicit ChatGPT browser-capture preview.
 
 Do not describe planned features as implemented.
 
 ## Current milestone
 
-The current milestone is the first explicit browser-capture vertical slice:
+The current milestone is the ChatGPT conversation-completeness spike:
 
 ```text
-ChatGPT conversation
-→ explicit user capture action
-→ secure loopback receiver
-→ shared CaptureSink
-→ immutable blob and capture record
-→ source visible in the workspace
+long or virtualized ChatGPT conversation
+→ explicit user collection action
+→ rendered DOM windows
+→ stable-ID reconciliation when available
+→ truthful coverage result and preview
+→ explicit save through the existing capture boundary
 ```
 
 This milestone may implement:
 
-* A local receiver bound to loopback.
-* A secure pairing-token boundary.
-* A minimal Chromium Manifest V3 extension.
-* One explicit ChatGPT browser adapter.
-* Fixture-based browser extraction tests.
-* Documentation for the planned Knowledge Lens abstraction.
+* Explicit scrolling through the active ChatGPT conversation page.
+* Stable message-ID detection from rendered semantic DOM.
+* Deterministic reconciliation of overlapping rendered windows.
+* Gap, conflict, mutation, limit, and uncertain-completeness detection.
+* Privacy-preserving collection diagnostics.
+* Minimal provider-neutral capture-coverage metadata.
+* Synthetic browser collection and reconciliation tests.
 
 This milestone must not implement:
 
 * Automatic or background capture.
 * Screen recording or general computer surveillance.
+* Provider APIs or hidden internal provider endpoints.
+* Provider cookies, credentials, or private application state.
 * Claude, Gemini, NotebookLM, Cursor, Codex, Claude Code, or other adapters.
 * MCP.
 * Hosted synchronization.
@@ -110,6 +114,11 @@ This milestone must not implement:
 * Browser-store publication.
 * A desktop companion installer.
 * Autonomous confirmation of proposed knowledge.
+
+A local review UI remains deferred until reliable, truthful active-branch
+collection from long or virtualized ChatGPT conversations has been evaluated.
+The existing immutable source, capture, proposal, human-review, and confirmed-
+knowledge boundaries remain unchanged during this spike.
 
 A future task may explicitly advance the current milestone. When that happens,
 update this section and the relevant product documentation as part of the

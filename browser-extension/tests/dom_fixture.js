@@ -9,6 +9,7 @@ class FixtureNode {
     this.attributes = attributes;
     this._text = text;
     this.childNodes = [];
+    this.parentElement = null;
   }
 
   get children() {
@@ -40,6 +41,20 @@ class FixtureNode {
     }
     visit(this);
     return matches;
+  }
+
+  closest(selector) {
+    let node = this;
+    while (node) {
+      if (node.nodeType === 1 && matchesSelector(node, selector)) return node;
+      node = node.parentElement;
+    }
+    return null;
+  }
+
+  contains(candidate) {
+    if (this === candidate) return true;
+    return this.children.some((child) => child.contains(candidate));
   }
 }
 
@@ -79,13 +94,16 @@ function parseFixture(path) {
         attributes[attribute[1]] = attribute[2] || "";
       }
       const node = new FixtureNode(1, match[1].toUpperCase(), attributes);
+      node.parentElement = stack.at(-1).nodeType === 1 ? stack.at(-1) : null;
       stack.at(-1).childNodes.push(node);
       if (!/^(BR|HR|IMG|INPUT|META|LINK)$/.test(node.tagName) && !token.endsWith("/>")) {
         stack.push(node);
       }
       continue;
     }
-    stack.at(-1).childNodes.push(new FixtureNode(3, "", {}, token));
+    const text = new FixtureNode(3, "", {}, token);
+    text.parentElement = stack.at(-1).nodeType === 1 ? stack.at(-1) : null;
+    stack.at(-1).childNodes.push(text);
   }
   document.title = document.querySelector("title")?.textContent.trim() || "";
   return document;

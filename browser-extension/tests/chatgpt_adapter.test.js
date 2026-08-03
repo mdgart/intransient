@@ -12,6 +12,7 @@ const { parseFixture } = require("./dom_fixture.js");
 
 const FIXTURE = path.join(__dirname, "fixtures/chatgpt-conversation.html");
 const VARIED_FIXTURE = path.join(__dirname, "fixtures/chatgpt-varied-conversation.html");
+const COLLECTOR_FIXTURE = path.join(__dirname, "fixtures/chatgpt-collector-dom.html");
 const URL = "https://chatgpt.com/c/12345678-abcd-4000-8000-123456789abc?model=gpt#latest";
 
 test("detects only supported ChatGPT conversation pages", () => {
@@ -101,14 +102,57 @@ test("uses code language as the fence identifier and excludes code controls", ()
 test("reports currently loaded message and role counts", () => {
   const capture = adapter.capture(parseFixture(VARIED_FIXTURE), URL);
 
-  assert.equal(capture.messageScope, "currently-loaded");
+  assert.equal(capture.messageScope, "currently-loaded-dom");
   assert.equal(capture.messageCount, 10);
-  assert.deepEqual(capture.roleCounts, { user: 6, assistant: 4 });
+  assert.deepEqual(capture.roleCounts, { user: 6, assistant: 4, other: 0 });
   assert.deepEqual(transport.captureSummary(capture), {
-    scope: "currently-loaded",
+    scope: "currently-loaded-dom",
     total: 10,
-    roles: { user: 6, assistant: 4 },
+    roles: { user: 6, assistant: 4, other: 0 },
   });
+});
+
+test("extracts stable IDs from message containers and semantic ancestors", () => {
+  const window = adapter.extractMessageWindow(parseFixture(COLLECTOR_FIXTURE));
+
+  assert.deepEqual(
+    window.messages.map((message) => message.stableId),
+    ["message-000001", "message-000002", "message-000003", "message-000004", "message-000005"],
+  );
+  assert.deepEqual(
+    window.messages.map((message) => message.role),
+    ["user", "user", "assistant", "assistant", "other"],
+  );
+  assert.match(window.messages[0].markdown, /## Request[\s\S]+`inline`[\s\S]+> Quoted requirement/);
+  assert.match(window.messages[3].markdown, /```bash\necho safe\n```/);
+  assert.equal(
+    window.messages[4].markdown,
+    "Attachment: requirements.pdf (PDF, visible metadata only)",
+  );
+  assert.doesNotMatch(JSON.stringify(window), /CANARY-NAVIGATION-SECRET|Download|Copy/);
+});
+
+test("detects an actively streaming response", () => {
+  const document = parseFixture(COLLECTOR_FIXTURE);
+  document.querySelector('[data-message-id="message-000004"]').attributes[
+    "data-is-streaming"
+  ] = "true";
+
+  assert.equal(adapter.extractMessageWindow(document).streaming, true);
+});
+
+test("detects the semantic scrolling ancestor for the active conversation", () => {
+  const document = parseFixture(COLLECTOR_FIXTURE);
+  const main = document.querySelector("main");
+  main.scrollHeight = 1200;
+  main.clientHeight = 300;
+  const original = globalThis.getComputedStyle;
+  globalThis.getComputedStyle = (node) => ({ overflowY: node === main ? "auto" : "visible" });
+  try {
+    assert.equal(adapter.findScrollContainer(document), main);
+  } finally {
+    globalThis.getComputedStyle = original;
+  }
 });
 
 test("builds the versioned provider-neutral capture payload", () => {
@@ -127,8 +171,16 @@ test("builds the versioned provider-neutral capture payload", () => {
   );
   assert.equal(Object.hasOwn(payload.metadata, "workspace_id"), false);
   assert.equal(Object.hasOwn(payload.metadata, "project_id"), false);
-  assert.equal(Object.hasOwn(payload, "messageCount"), false);
-  assert.equal(Object.hasOwn(payload.metadata, "roleCounts"), false);
+  assert.equal(payload.metadata.capture_scope, "currently-loaded-dom");
+  assert.equal(payload.metadata.completeness_status, "unknown");
+  assert.equal(payload.metadata.collection_method, "dom-snapshot");
+  assert.equal(payload.metadata.completeness_basis, "loaded-dom-only");
+  assert.equal(payload.metadata.message_count, 2);
+  assert.deepEqual(payload.metadata.message_role_counts, {
+    user: 1,
+    assistant: 1,
+    other: 0,
+  });
 });
 
 test("adapter registry returns ChatGPT and rejects unsupported pages", () => {

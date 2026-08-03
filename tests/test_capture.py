@@ -22,6 +22,7 @@ from intransient_distill.mvp import (
     WorkspaceError,
     initialize,
     list_sources,
+    rebuild_index,
     show_source,
 )
 from intransient_distill.product_cli import main
@@ -40,7 +41,7 @@ def workspace(tmp_path: Path) -> Path:
     return root
 
 
-def metadata(**overrides: str | None) -> CaptureMetadata:
+def metadata(**overrides: object) -> CaptureMetadata:
     values = {
         "source_system": "connector",
         "capture_mode": "connector-submit",
@@ -82,6 +83,26 @@ def test_capture_envelope_validation_and_serialization() -> None:
         CaptureEnvelope.from_dict({**serialized, "captured_at": "not-a-time"})
     with pytest.raises(CaptureEnvelopeError, match="raw_locator"):
         CaptureEnvelope.from_dict({**serialized, "raw_locator": "../escape.md"})
+
+
+def test_optional_capture_coverage_validation_and_serialization() -> None:
+    coverage = {
+        "capture_scope": "reachable-active-branch",
+        "completeness_status": "reachable",
+        "collection_method": "dom-scroll-reconciliation",
+        "completeness_basis": "stable-id-connected-boundaries",
+        "message_count": 3,
+        "message_role_counts": {"assistant": 1, "other": 0, "user": 2},
+    }
+    value = metadata(**coverage).normalized()
+
+    assert value.message_role_counts == {"assistant": 1, "other": 0, "user": 2}
+    with pytest.raises(CaptureEnvelopeError, match="supplied together"):
+        metadata(capture_scope="currently-loaded-dom").validate()
+    with pytest.raises(CaptureEnvelopeError, match="sum to message_count"):
+        metadata(**{**coverage, "message_count": 4}).validate()
+    with pytest.raises(CaptureEnvelopeError, match="completeness_status"):
+        metadata(**{**coverage, "completeness_status": "complete"}).validate()
 
 
 def test_existing_cli_ingestion_needs_no_optional_metadata(
@@ -222,6 +243,46 @@ def test_metadata_is_indexed_and_filterable_for_unknown_products(tmp_path: Path)
     assert list_sources(root, source_product="ChatGPT") == []
 
 
+def test_coverage_is_canonical_visible_indexed_and_rebuildable(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = workspace(tmp_path)
+    coverage = {
+        "capture_scope": "reachable-active-branch",
+        "completeness_status": "partial",
+        "collection_method": "dom-scroll-reconciliation",
+        "completeness_basis": "maximum-iterations",
+        "message_count": 3,
+        "message_role_counts": {"user": 2, "assistant": 1, "other": 0},
+    }
+    source = WorkspaceCaptureService(root, fixed_clock).submit(
+        CaptureRequest(b"Coverage snapshot.\n", "coverage.md", metadata(**coverage))
+    )
+    canonical = root / "sources/discussions" / f"{source['id']}.md"
+    canonical_before = canonical.read_bytes()
+
+    shown = show_source(root, str(source["id"]))
+    rows_before = list_sources(root)
+    assert shown["capture_scope"] == "reachable-active-branch"
+    assert shown["message_role_counts"] == coverage["message_role_counts"]
+    assert rows_before[0]["completeness_status"] == "partial"
+    assert rows_before[0]["message_role_counts"] == coverage["message_role_counts"]
+
+    (root / ".cache/index.sqlite").unlink()
+    rebuild_index(root)
+    assert list_sources(root) == rows_before
+    assert canonical.read_bytes() == canonical_before
+
+    assert main(["sources", "show", str(source["id"]), "--workspace", str(root)]) == 0
+    human = capsys.readouterr().out
+    assert "capture_scope: reachable-active-branch" in human
+    assert "completeness_status: partial" in human
+    assert "message_role_counts:" in human
+    assert main(["sources", "show", str(source["id"]), "--workspace", str(root), "--json"]) == 0
+    structured = json.loads(capsys.readouterr().out)
+    assert structured["message_role_counts"] == coverage["message_role_counts"]
+
+
 def test_identical_capture_is_idempotent_and_reuses_one_blob(tmp_path: Path) -> None:
     root = workspace(tmp_path)
     service = WorkspaceCaptureService(root, fixed_clock)
@@ -234,6 +295,39 @@ def test_identical_capture_is_idempotent_and_reuses_one_blob(tmp_path: Path) -> 
     assert identical == first
     assert identical["captured_at"] == NOW.isoformat()
     assert len(list((root / "sources/discussions").glob("*.md"))) == 1
+    assert len(list((root / "sources/raw").iterdir())) == 1
+
+
+def test_identical_content_with_different_coverage_preserves_both_captures(
+    tmp_path: Path,
+) -> None:
+    root = workspace(tmp_path)
+    service = WorkspaceCaptureService(root, fixed_clock)
+    original = b"Same snapshot bytes.\n"
+    loaded = {
+        "capture_scope": "currently-loaded-dom",
+        "completeness_status": "unknown",
+        "collection_method": "dom-snapshot",
+        "completeness_basis": "loaded-dom-only",
+        "message_count": 1,
+        "message_role_counts": {"user": 1},
+    }
+    reachable = {
+        **loaded,
+        "capture_scope": "reachable-active-branch",
+        "completeness_status": "reachable",
+        "collection_method": "dom-scroll-reconciliation",
+        "completeness_basis": "stable-id-connected-boundaries",
+    }
+
+    first = service.submit(CaptureRequest(original, "same.md", metadata(**loaded)))
+    duplicate = service.submit(CaptureRequest(original, "same.md", metadata(**loaded)))
+    second = service.submit(CaptureRequest(original, "same.md", metadata(**reachable)))
+
+    assert duplicate == first
+    assert second["id"] != first["id"]
+    assert second["raw_locator"] == first["raw_locator"]
+    assert len(list((root / "sources/discussions").glob("*.md"))) == 2
     assert len(list((root / "sources/raw").iterdir())) == 1
 
 
@@ -384,6 +478,13 @@ def test_legacy_workspace_source_and_index_migrate_on_rebuild(tmp_path: Path) ->
     with sqlite3.connect(index) as connection:
         columns = {row[1] for row in connection.execute("PRAGMA table_info(sources)")}
         blob_count = connection.execute("SELECT COUNT(*) FROM content_blobs").fetchone()[0]
-    assert {"source_provider", "source_product", "capture_mode"}.issubset(columns)
+    assert {
+        "source_provider",
+        "source_product",
+        "capture_mode",
+        "capture_scope",
+        "completeness_status",
+        "message_role_counts",
+    }.issubset(columns)
     assert blob_count == 1
     assert (root / raw_locator).read_bytes() == original

@@ -20,7 +20,7 @@ make any content project truth.
 
 ## Capture Envelope v1
 
-Capture Envelope v1 is a small, flat capture record that references one
+Capture Envelope v1 is a small capture record that references one
 immutable content blob. Optional fields remain absent rather than being
 guessed. The content blob owns the raw locator and integrity hash; the envelope
 owns the provenance of one authorized capture occurrence or source
@@ -46,11 +46,24 @@ association. Multiple envelopes may reference the same blob.
 | `source_locator` | no | Original source URL or durable product locator |
 | `content_sha256` | yes | SHA-256 of the exact original bytes |
 | `raw_locator` | yes | Safe workspace-relative locator of preserved original bytes |
+| `capture_scope` | no | `currently-loaded-dom` or `reachable-active-branch`; supplied only as part of the complete coverage set |
+| `completeness_status` | no | `unknown`, `partial`, or `reachable`; never provider-export completeness |
+| `collection_method` | no | Provider-neutral mechanism, currently `dom-snapshot` or `dom-scroll-reconciliation` |
+| `completeness_basis` | no | Categorical reason supporting the status, without numeric confidence |
+| `message_count` | no | Number of messages serialized into this snapshot |
+| `message_role_counts` | no | Non-negative counts by participant role that sum to `message_count` |
 
 The normalized discussion retains the existing `title`, internal `locator`,
 and backward-compatible `imported_at` field. Categories are descriptive strings
 rather than a closed provider/product enumeration, so unknown future products
 remain representable. Numeric confidence is not part of capture metadata.
+
+Coverage fields are an optional atomic addition to Envelope v1: either all six
+are present or all are absent. Existing envelopes remain valid and are never
+rewritten. Coverage participates in capture identity because two authorized
+captures of identical bytes may have materially different collection evidence.
+`reachable` means that a collector reconciled the reachable rendered active
+branch under its documented basis; it never means provider-confirmed complete.
 
 ## Content and capture identity
 

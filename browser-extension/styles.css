@@ -64,6 +64,10 @@ button.secondary {
   background: #555;
 }
 
+button.experimental {
+  background: #7450a8;
+}
+
 button.link {
   background: transparent;
   color: LinkText;
@@ -79,6 +83,11 @@ button.link {
 [data-kind="disconnected"],
 [data-kind="unsupported"] {
   color: #b93636;
+}
+
+.coverage {
+  white-space: pre-wrap;
+  font: 12px/1.45 ui-monospace, monospace;
 }
 
 body.options {

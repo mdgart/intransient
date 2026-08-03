@@ -1,0 +1,206 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const test = require("node:test");
+
+const collector = require("../lib/conversation_collector.js");
+
+function messages(count, prefix = "message") {
+  return Array.from({ length: count }, (_, index) => ({
+    stableId: `${prefix}-${String(index + 1).padStart(4, "0")}`,
+    role: index % 2 === 0 ? "user" : "assistant",
+    markdown: `Synthetic message ${index + 1}`,
+  }));
+}
+
+function virtualEnvironment(source, options = {}) {
+  const state = {
+    source: [...source],
+    windowSize: options.windowSize || source.length,
+    position: options.position ?? Math.max(0, source.length - (options.windowSize || source.length)),
+    originalPosition: null,
+    now: 0,
+    waits: 0,
+    cancelled: false,
+    attached: true,
+  };
+  state.originalPosition = state.position;
+  const environment = {
+    attached: () => state.attached,
+    atTop: () => state.position === 0,
+    atBottom: () => state.position >= Math.max(0, state.source.length - state.windowSize),
+    cancelled: () => state.cancelled,
+    now: () => state.now,
+    position: () => state.position,
+    restore: (position) => {
+      state.position = position;
+    },
+    scroll: (direction) => {
+      if (options.freezeScroll) return;
+      const maximum = Math.max(0, state.source.length - state.windowSize);
+      const step = Math.max(1, state.windowSize - 1);
+      state.position = Math.max(0, Math.min(maximum, state.position + direction * step));
+    },
+    snapshot: () => {
+      if (options.failSnapshot && state.waits > 0) throw new Error("synthetic snapshot failure");
+      return {
+        messages: state.source.slice(state.position, state.position + state.windowSize),
+        streaming: Boolean(options.streaming),
+      };
+    },
+    wait: async (milliseconds) => {
+      state.waits += 1;
+      state.now += options.waitAdvanceMs ?? milliseconds;
+      if (options.detachAtWait === state.waits) state.attached = false;
+      if (options.appendAtWait === state.waits) {
+        state.source.push({
+          stableId: "message-new-arrival",
+          role: "assistant",
+          markdown: "New arrival during capture",
+        });
+      }
+    },
+  };
+  return { environment, state };
+}
+
+test("all simultaneously rendered messages produce a reachable connected result", async () => {
+  const { environment, state } = virtualEnvironment(messages(6));
+  const result = await collector.collectReachable(environment);
+
+  assert.equal(result.coverage.completenessStatus, "reachable");
+  assert.equal(result.reconciliation.messages.length, 6);
+  assert.equal(result.reachedTop, true);
+  assert.equal(result.reachedBottom, true);
+  assert.equal(state.position, state.originalPosition);
+});
+
+test("fifty virtualized messages reconcile through overlapping windows", async () => {
+  const { environment, state } = virtualEnvironment(messages(55), { windowSize: 6 });
+  const progress = [];
+  const result = await collector.collectReachable(
+    environment,
+    { renderWaitMs: 1 },
+    (value) => progress.push(value.uniqueMessageCount),
+  );
+
+  assert.equal(result.stopReason, "completed");
+  assert.equal(result.reconciliation.messages.length, 55);
+  assert.deepEqual(
+    result.reconciliation.messages.map((message) => message.stableId),
+    messages(55).map((message) => message.stableId),
+  );
+  assert.equal(progress.at(-1), 55);
+  assert.equal(state.position, state.originalPosition);
+});
+
+test("missing stable IDs stop without unsafe text deduplication", async () => {
+  const repeated = [
+    { stableId: null, role: "user", markdown: "identical" },
+    { stableId: null, role: "user", markdown: "identical" },
+  ];
+  const { environment } = virtualEnvironment(repeated);
+  const result = await collector.collectReachable(environment);
+
+  assert.equal(result.stopReason, "missing-stable-message-ids");
+  assert.equal(result.coverage.completenessStatus, "unknown");
+  assert.equal(result.reconciliation.messages.length, 2);
+});
+
+test("active streaming stops collection at an unknown boundary", async () => {
+  const { environment } = virtualEnvironment(messages(4), { streaming: true });
+  const result = await collector.collectReachable(environment);
+
+  assert.equal(result.stopReason, "streaming-response");
+  assert.equal(result.coverage.completenessStatus, "unknown");
+});
+
+test("new messages arriving during a bottom-origin collection are detected", async () => {
+  const { environment } = virtualEnvironment(messages(12), {
+    windowSize: 4,
+    appendAtWait: 1,
+  });
+  const result = await collector.collectReachable(environment, { renderWaitMs: 1 });
+
+  assert.equal(result.stopReason, "conversation-changed");
+  assert.equal(result.coverage.completenessStatus, "partial");
+});
+
+test("cancellation, timeout, iteration, no-progress, and detachment limits stop safely", async () => {
+  const cancellation = virtualEnvironment(messages(20), { windowSize: 4 });
+  const cancelled = await collector.collectReachable(
+    cancellation.environment,
+    { renderWaitMs: 1 },
+    () => {
+      cancellation.state.cancelled = true;
+    },
+  );
+  assert.equal(cancelled.stopReason, "cancelled");
+  assert.equal(cancellation.state.position, cancellation.state.originalPosition);
+
+  const timeout = virtualEnvironment(messages(20), { windowSize: 4, waitAdvanceMs: 10 });
+  assert.equal(
+    (await collector.collectReachable(timeout.environment, { maxDurationMs: 5 })).stopReason,
+    "timeout",
+  );
+
+  const iterations = virtualEnvironment(messages(20), { windowSize: 4 });
+  assert.equal(
+    (await collector.collectReachable(iterations.environment, { maxIterations: 2 })).stopReason,
+    "maximum-iterations",
+  );
+
+  const frozen = virtualEnvironment(messages(20), { windowSize: 4, freezeScroll: true });
+  assert.equal(
+    (await collector.collectReachable(frozen.environment, { maxNoProgress: 2 })).stopReason,
+    "no-progress",
+  );
+
+  const detached = virtualEnvironment(messages(20), { windowSize: 4, detachAtWait: 1 });
+  assert.equal(
+    (await collector.collectReachable(detached.environment)).stopReason,
+    "scroll-container-detached",
+  );
+});
+
+test("scroll position is restored after collector failure", async () => {
+  const { environment, state } = virtualEnvironment(messages(12), {
+    windowSize: 4,
+    failSnapshot: true,
+  });
+  const result = await collector.collectReachable(environment);
+
+  assert.equal(result.stopReason, "collector-error");
+  assert.equal(result.scrollRestored, true);
+  assert.equal(state.position, state.originalPosition);
+});
+
+test("privacy diagnostics exclude content, IDs, titles, URLs, tokens, paths, and raw DOM", async () => {
+  const canary = [
+    {
+      stableId: "message-private-canary-id",
+      role: "user",
+      markdown: "CANARY-TRANSCRIPT-SECRET",
+    },
+  ];
+  const { environment } = virtualEnvironment(canary);
+  const result = await collector.collectReachable(environment);
+  const diagnostic = collector.diagnostic(result, "adapter-test", result.limits);
+  const serialized = JSON.stringify(diagnostic);
+  const unsafeSource = JSON.stringify(result.reconciliation);
+
+  assert.match(unsafeSource, /CANARY-TRANSCRIPT-SECRET/);
+  assert.match(unsafeSource, /message-private-canary-id/);
+
+  for (const forbidden of [
+    "CANARY-TRANSCRIPT-SECRET",
+    "message-private-canary-id",
+    "Synthetic private title",
+    "https://chatgpt.com/c/private",
+    "pairing-token-canary",
+    "/private/workspace",
+    "<article",
+  ]) {
+    assert.equal(serialized.includes(forbidden), false);
+  }
+});

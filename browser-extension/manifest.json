@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Intransient Browser Capture (Technical Preview)",
-  "version": "0.1.0",
-  "description": "Explicitly remember the visible ChatGPT conversation in a local Intransient workspace.",
+  "version": "0.2.0",
+  "description": "Explicitly capture loaded or experimentally reachable ChatGPT conversation messages.",
   "permissions": ["activeTab", "scripting", "storage"],
   "host_permissions": ["http://127.0.0.1/*"],
   "background": {

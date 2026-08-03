@@ -30,7 +30,7 @@ async function extract(tab, adapter) {
   return result.result;
 }
 
-async function capture() {
+async function captureLoaded() {
   const tab = await activeTab();
   const adapter = IntransientAdapterRegistry.findAdapter(tab.url || "");
   if (!adapter) throw new Error("This page is not a supported ChatGPT conversation.");
@@ -42,15 +42,92 @@ async function capture() {
   return IntransientTransport.withCaptureSummary(result, captured);
 }
 
+async function collectReachable() {
+  const tab = await activeTab();
+  const adapter = IntransientAdapterRegistry.findAdapter(tab.url || "");
+  if (!adapter) throw new Error("This page is not a supported ChatGPT conversation.");
+  await chrome.scripting.executeScript({
+    target: { tabId: tab.id },
+    files: [
+      adapter.script,
+      "lib/window_reconciliation.js",
+      "lib/conversation_collector.js",
+    ],
+  });
+  const [result] = await chrome.scripting.executeScript({
+    target: { tabId: tab.id },
+    func: () =>
+      globalThis.IntransientConversationCollector.start(
+        document,
+        location.href,
+        {},
+        (progress) =>
+          chrome.runtime
+            .sendMessage({ type: "collection-progress", progress })
+            .catch(() => undefined),
+      ),
+  });
+  return result.result;
+}
+
+async function collectorOperation(operation) {
+  const tab = await activeTab();
+  const [result] = await chrome.scripting.executeScript({
+    target: { tabId: tab.id },
+    func: (method) => {
+      const collector = globalThis.IntransientConversationCollector;
+      if (!collector) return null;
+      return collector[method]();
+    },
+    args: [operation],
+  });
+  return result.result;
+}
+
+async function saveCollection() {
+  const captured = await collectorOperation("peekPending");
+  if (!captured) throw new Error("The collection preview expired; collect the conversation again.");
+  const payload = IntransientTransport.capturePayload(captured);
+  const body = JSON.stringify(payload);
+  if (new TextEncoder().encode(body).byteLength > 2 * 1024 * 1024) {
+    throw new Error("The collected snapshot exceeds the receiver's 2 MiB payload limit.");
+  }
+  const result = await IntransientTransport.request(await config(), "/v1/captures", {
+    method: "POST",
+    body,
+  });
+  await collectorOperation("discardPending");
+  return IntransientTransport.withCaptureSummary(result, captured);
+}
+
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  const operation =
-    message.type === "detect"
-      ? detection()
-      : message.type === "status"
-        ? config().then((value) => IntransientTransport.request(value, "/v1/status"))
-        : message.type === "capture"
-          ? capture()
-          : Promise.reject(new Error("Unknown extension operation."));
+  if (message.type === "collection-progress") return false;
+  let operation;
+  switch (message.type) {
+    case "detect":
+      operation = detection();
+      break;
+    case "status":
+      operation = config().then((value) => IntransientTransport.request(value, "/v1/status"));
+      break;
+    case "capture":
+      operation = captureLoaded();
+      break;
+    case "collect-reachable":
+      operation = collectReachable();
+      break;
+    case "cancel-collection":
+      operation = collectorOperation("cancel");
+      break;
+    case "discard-collection":
+      operation = collectorOperation("discardPending");
+      break;
+    case "save-collection":
+      operation = saveCollection();
+      break;
+    default:
+      operation = Promise.reject(new Error("Unknown extension operation."));
+  }
   operation.then(sendResponse).catch((error) => sendResponse({ ok: false, error: error.message }));
   return true;
 });

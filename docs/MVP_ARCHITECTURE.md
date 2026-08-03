@@ -91,8 +91,9 @@ the trust boundary.
 - Workspaces are single-user and local; permissions and concurrent editing are
   not implemented.
 - There is no background capture, synchronization, or connector lifecycle.
-- Browser capture is developer-installed, explicitly activated, and limited to
-  the currently visible ChatGPT conversation DOM.
+- Browser capture is developer-installed and explicitly activated. Loaded-
+  message capture remains available; reachable active-branch collection is
+  experimental and not provider-complete.
 - There is no provenance-amendment or mutable metadata-merge operation.
 - Stable confirmed IDs are human-controlled but workspace-local.
 - The CLI does not merge proposals automatically or infer missing supersession

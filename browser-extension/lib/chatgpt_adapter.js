@@ -7,6 +7,7 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   "use strict";
 
+  const ADAPTER_VERSION = "chatgpt-dom-v2-experimental";
   const MESSAGE_SELECTOR = "[data-message-author-role]";
   const CONTENT_SELECTORS = [
     "[data-message-content]",
@@ -181,22 +182,64 @@
   }
 
   function extractMessages(documentValue) {
-    return Array.from(documentValue.querySelectorAll(MESSAGE_SELECTOR))
-      .map((message) => ({
-        role: message.getAttribute("data-message-author-role"),
-        markdown: messageMarkdown(message),
-      }))
+    return extractMessageWindow(documentValue).messages
       .filter(
         (message) =>
           (message.role === "user" || message.role === "assistant") && message.markdown,
-      );
+      )
+      .map(({ role, markdown }) => ({ role, markdown }));
+  }
+
+  function stableMessageId(message) {
+    const owner = message.closest?.("[data-message-id]") || message;
+    const explicit = owner.getAttribute?.("data-message-id");
+    if (explicit && /^[A-Za-z0-9._:-]{6,256}$/.test(explicit)) return explicit;
+    const elementId = owner.getAttribute?.("id") || message.getAttribute?.("id");
+    return elementId && /^[A-Za-z0-9._:-]{8,256}$/.test(elementId) ? elementId : null;
+  }
+
+  function extractMessageWindow(documentValue) {
+    const messages = Array.from(documentValue.querySelectorAll(MESSAGE_SELECTOR))
+      .map((message) => {
+        const sourceRole = message.getAttribute("data-message-author-role");
+        return {
+          stableId: stableMessageId(message),
+          role:
+            sourceRole === "user" || sourceRole === "assistant" ? sourceRole : "other",
+          markdown: messageMarkdown(message),
+        };
+      })
+      .filter((message) => message.markdown);
+    return {
+      messages,
+      streaming: Boolean(
+        documentValue.querySelector('[data-testid="stop-button"]') ||
+          documentValue.querySelector('[data-is-streaming="true"]'),
+      ),
+    };
+  }
+
+  function findScrollContainer(documentValue) {
+    const messages = Array.from(documentValue.querySelectorAll(MESSAGE_SELECTOR));
+    if (messages.length === 0) return null;
+    const last = messages.at(-1);
+    let candidate = messages[0].parentElement;
+    while (candidate) {
+      const containsLast = candidate.contains?.(last) !== false;
+      const scrollable = candidate.scrollHeight > candidate.clientHeight + 1;
+      const overflow = globalThis.getComputedStyle?.(candidate)?.overflowY || "";
+      if (containsLast && scrollable && /auto|scroll|overlay/.test(overflow)) return candidate;
+      candidate = candidate.parentElement;
+    }
+    return documentValue.scrollingElement || documentValue.documentElement || null;
   }
 
   function transcriptFromMessages(conversationTitle, messages) {
-    const counts = { user: 0, assistant: 0 };
+    const counts = { user: 0, assistant: 0, other: 0 };
     const sections = messages.map((message) => {
       counts[message.role] += 1;
-      const label = message.role === "user" ? "User" : "Assistant";
+      const label =
+        message.role === "user" ? "User" : message.role === "assistant" ? "Assistant" : "Other";
       return `## ${label} ${counts[message.role]}\n\n${message.markdown}`;
     });
     return `# ChatGPT Conversation: ${conversationTitle}\n\n${sections.join("\n\n")}`.trimEnd() + "\n";
@@ -210,15 +253,24 @@
   }
 
   function capture(documentValue, urlValue) {
-    const id = conversationId(urlValue);
-    const conversationTitle = title(documentValue);
     if (!detect(documentValue, urlValue)) {
       throw new Error("This is not a supported ChatGPT conversation page.");
     }
     const messages = extractMessages(documentValue);
+    return captureFromMessages(documentValue, urlValue, messages, {
+      captureScope: "currently-loaded-dom",
+      completenessStatus: "unknown",
+      collectionMethod: "dom-snapshot",
+      completenessBasis: "loaded-dom-only",
+    });
+  }
+
+  function captureFromMessages(documentValue, urlValue, messages, coverage) {
+    const id = conversationId(urlValue);
+    const conversationTitle = title(documentValue);
     const roleCounts = messages.reduce(
       (counts, message) => ({ ...counts, [message.role]: counts[message.role] + 1 }),
-      { user: 0, assistant: 0 },
+      { user: 0, assistant: 0, other: 0 },
     );
     return {
       product: "ChatGPT",
@@ -229,20 +281,30 @@
       transcript: transcriptFromMessages(conversationTitle, messages),
       messageCount: messages.length,
       roleCounts,
-      messageScope: "currently-loaded",
+      messageScope: coverage.captureScope,
+      coverage: {
+        ...coverage,
+        messageCount: messages.length,
+        roleCounts,
+      },
     };
   }
 
   return {
+    ADAPTER_VERSION,
     capture,
+    captureFromMessages,
     conversationId,
     detect,
+    extractMessageWindow,
     extractMessages,
+    findScrollContainer,
     messageMarkdown,
     sanitizeFilename,
     sanitizeLocator,
     title,
     transcript,
     transcriptFromMessages,
+    stableMessageId,
   };
 });

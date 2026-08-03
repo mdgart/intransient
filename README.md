@@ -35,6 +35,8 @@ end-to-end, human-reviewed Intransient workflow.
   source interactions and proposed artifacts
 - [Browser capture](docs/BROWSER_CAPTURE.md): local receiver, Chromium preview,
   security model, setup, and limitations
+- [ChatGPT capture-completeness spike](docs/CHATGPT_CAPTURE_COMPLETENESS_SPIKE.md):
+  experimental scrolling, reconciliation, coverage semantics, and live test
 - [Knowledge Lens](docs/KNOWLEDGE_LENS.md): canonical planned skill-context
   concept and governance principles
 - [Seed corpus](eval/corpus/001-planning-exchange.md): initial smoke-test input
@@ -47,9 +49,10 @@ Distillation spike: passed with caveats.
 
 Current baseline: `distillation-v2` with schema v1.
 
-Current phase: dogfood the first end-to-end human-reviewed Intransient workflow.
+Current phase: evaluate truthful active-branch collection from long or
+virtualized ChatGPT conversations.
 
-The next product slice is:
+The established product path is:
 
 ```text
 ingest source
@@ -85,6 +88,13 @@ CaptureRequest/CaptureSink path; it does not invoke a model or create knowledge
 automatically. See [Browser capture](docs/BROWSER_CAPTURE.md) for security,
 setup, limitations, and troubleshooting. The planned skill-integration concept
 is defined by the canonical [Knowledge Lens](docs/KNOWLEDGE_LENS.md) decision.
+
+The current spike adds an explicitly activated **Collect reachable conversation
+(Experimental)** workflow for long or virtualized ChatGPT conversations. It
+previews stable-ID, boundary, gap, conflict, and role-count evidence before a
+separate save action. Synthetic tests do not establish provider completeness;
+the [manual completeness procedure](docs/CHATGPT_CAPTURE_COMPLETENESS_SPIKE.md#manual-authenticated-browser-procedure)
+remains required.
 
 Install the checkout and initialize a workspace:
 
@@ -147,7 +157,7 @@ intransient receiver start --workspace ./my-project
 
 Load `browser-extension/` with Chromium's **Load unpacked**, enter the loopback
 URL and printed pairing token in **Connection setup**, open a supported
-`chatgpt.com/c/…` conversation, and click **Remember this conversation**. Then
+`chatgpt.com/c/…` conversation, and click **Remember loaded messages**. Then
 verify the capture:
 
 ```sh
