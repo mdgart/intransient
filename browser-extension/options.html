@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Intransient connection setup</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body class="options">
+    <main>
+      <h1>Intransient connection setup</h1>
+      <p>Connect this extension only to the local receiver you started.</p>
+      <form id="settings">
+        <label>
+          Receiver URL
+          <input id="receiver-url" type="url" value="http://127.0.0.1:43119" required />
+        </label>
+        <label>
+          Pairing token
+          <input id="pairing-token" type="password" autocomplete="off" required />
+        </label>
+        <button type="submit">Save connection</button>
+      </form>
+      <p id="status" role="status"></p>
+    </main>
+    <script src="lib/transport.js"></script>
+    <script src="options.js"></script>
+  </body>
+</html>

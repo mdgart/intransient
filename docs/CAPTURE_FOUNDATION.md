@@ -149,7 +149,7 @@ association, and project categories with `--source-provider`,
 
 | Integration | Status after this PR | Intended capture path |
 | --- | --- | --- |
-| ChatGPT web | Planned; unimplemented | Authorized browser extension |
+| ChatGPT web | Technical preview | Explicit Chromium extension capture through the local receiver |
 | Claude web | Planned; unimplemented | Authorized browser extension |
 | Gemini web | Planned; unimplemented | Authorized browser extension |
 | NotebookLM | Planned; unimplemented, capabilities require research | Authorized browser extension or export fallback |
@@ -160,8 +160,10 @@ association, and project categories with `--source-provider`,
 | File import | Implemented | Explicit local `.md`/`.txt` import |
 | Stdin/clipboard | Implemented | Explicit stdin or clipboard pipe |
 
-No provider-specific network integration, scraping, extension, daemon, or MCP
-server is implemented by this foundation.
+The ChatGPT browser-capture preview is the only implemented provider adapter. It
+reads the active page only after a click and submits through the existing
+CaptureSink. No provider API/network integration, background scraping, other
+provider adapter, daemon packaging, or MCP server is implemented.
 
 ## Intended consumer experience
 

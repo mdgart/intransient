@@ -1,0 +1,92 @@
+:root {
+  color-scheme: light dark;
+  font: 14px/1.45 system-ui, sans-serif;
+}
+
+body {
+  margin: 0;
+  min-width: 340px;
+  background: Canvas;
+  color: CanvasText;
+}
+
+main {
+  padding: 18px;
+}
+
+header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.preview,
+dt,
+.identifier {
+  color: GrayText;
+  font-size: 12px;
+}
+
+dl {
+  display: grid;
+  grid-template-columns: 80px 1fr;
+  gap: 5px 10px;
+}
+
+dd {
+  margin: 0;
+}
+
+button,
+input {
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 10px;
+  padding: 9px 12px;
+  font: inherit;
+}
+
+button {
+  border: 0;
+  border-radius: 7px;
+  background: #365bd6;
+  color: white;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+button.secondary {
+  background: #555;
+}
+
+button.link {
+  background: transparent;
+  color: LinkText;
+}
+
+[data-kind="success"],
+[data-kind="duplicate"],
+[data-kind="connected"] {
+  color: #18864b;
+}
+
+[data-kind="error"],
+[data-kind="disconnected"],
+[data-kind="unsupported"] {
+  color: #b93636;
+}
+
+body.options {
+  min-width: 0;
+  max-width: 560px;
+}
+
+label {
+  display: block;
+  margin-top: 16px;
+}

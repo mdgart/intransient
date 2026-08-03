@@ -33,6 +33,10 @@ end-to-end, human-reviewed Intransient workflow.
 - [Distillation spike](docs/DISTILLATION_SPIKE.md): the first empirical test
 - [Artifact promotion policy](docs/ARTIFACT_POLICY.md): boundary between retained
   source interactions and proposed artifacts
+- [Browser capture](docs/BROWSER_CAPTURE.md): local receiver, Chromium preview,
+  security model, setup, and limitations
+- [Knowledge Lens](docs/KNOWLEDGE_LENS.md): canonical planned skill-context
+  concept and governance principles
 - [Seed corpus](eval/corpus/001-planning-exchange.md): initial smoke-test input
 - [Ground truth](eval/ground-truth/001-planning-exchange.yaml): labels written
   independently of a distiller output
@@ -74,6 +78,13 @@ and provenance without turning captured activity into confirmed knowledge.
 Content bytes are deduplicated by hash independently from capture records, so
 multiple tools or workspace associations can preserve distinct provenance paths
 to one immutable blob without silently merging metadata.
+
+The first real browser-capture vertical slice is a developer-installed Chromium
+technical preview for explicit ChatGPT capture. It routes through the same
+CaptureRequest/CaptureSink path; it does not invoke a model or create knowledge
+automatically. See [Browser capture](docs/BROWSER_CAPTURE.md) for security,
+setup, limitations, and troubleshooting. The planned skill-integration concept
+is defined by the canonical [Knowledge Lens](docs/KNOWLEDGE_LENS.md) decision.
 
 Install the checkout and initialize a workspace:
 
@@ -124,6 +135,28 @@ pbpaste | intransient ingest - \
 
 Without `--original-name`, stdin content defaults to `stdin.md`. Capture modes
 are provenance labels and may include `clipboard`, `stdin`, or `file-import`.
+
+### Browser capture technical preview
+
+After installing this checkout and initializing a workspace, start the local
+receiver:
+
+```sh
+intransient receiver start --workspace ./my-project
+```
+
+Load `browser-extension/` with Chromium's **Load unpacked**, enter the loopback
+URL and printed pairing token in **Connection setup**, open a supported
+`chatgpt.com/c/…` conversation, and click **Remember this conversation**. Then
+verify the capture:
+
+```sh
+intransient sources list --workspace ./my-project \
+  --source-provider openai --source-product chatgpt
+```
+
+This is manual, one-click capture after developer setup—not automatic capture,
+a browser-store extension, or a production companion application.
 
 Generate and inspect proposed knowledge:
 

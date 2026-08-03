@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Intransient</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <strong>Intransient</strong>
+        <span class="preview">Technical preview</span>
+      </header>
+      <dl>
+        <dt>Product</dt>
+        <dd id="product">Checking…</dd>
+        <dt>Workspace</dt>
+        <dd id="workspace">Not connected</dd>
+      </dl>
+      <p id="status" role="status">Checking this tab and receiver…</p>
+      <p id="capture-id" class="identifier" hidden></p>
+      <button id="remember" type="button" disabled>Remember this conversation</button>
+      <button id="test" type="button" class="secondary">Test connection</button>
+      <button id="options" type="button" class="link">Connection setup</button>
+    </main>
+    <script src="lib/popup_controller.js"></script>
+    <script src="popup.js"></script>
+  </body>
+</html>
