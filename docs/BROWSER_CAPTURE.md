@@ -99,8 +99,9 @@ rotate credentials without asking the user to copy a token.
 2. Open the Intransient extension. It should identify ChatGPT and the connected
    workspace.
 3. Click **Remember this conversation**.
-4. The popup reports success and a capture ID. Repeating the unchanged capture
-   reports **Already remembered** as a successful idempotent result.
+4. The popup reports the number of currently loaded messages and the user and
+   assistant role counts. Repeating the unchanged capture reports **Already
+   remembered** as a successful idempotent result with the same counts.
 5. Verify through the existing CLI:
 
 ```sh
@@ -117,11 +118,16 @@ does not invent workspace/project metadata.
 ## Extraction and snapshot semantics
 
 The ChatGPT adapter locates semantically marked user and assistant message
-containers, processes them in DOM order, and serializes visible paragraphs,
-lists, block quotes, headings, inline code, and fenced code blocks. It excludes
-navigation, menus, buttons, feedback controls, and unrelated page text. It
-strips URL query strings/fragments and sanitizes generated `.md` names. No
-generated capture timestamp enters the transcript bytes.
+containers, processes them in exact DOM order without assuming role
+alternation, and serializes visible paragraphs, lists, block quotes, headings,
+inline code, and fenced code blocks. It checks structurally varied content
+containers instead of dropping a turn when an earlier candidate is empty. Code
+language labels become Markdown fence identifiers; visible labels, copy
+buttons, and other code-block controls are excluded from code bodies. The
+adapter also excludes navigation, menus, buttons, feedback controls, and
+unrelated page text. It strips URL query strings/fragments and sanitizes
+generated `.md` names. No generated capture timestamp enters the transcript
+bytes.
 
 The existing Capture Envelope model remains authoritative:
 
@@ -136,8 +142,10 @@ The existing Capture Envelope model remains authoritative:
 
 ## Honest limitations and troubleshooting
 
-This adapter captures only messages visible in the active conversation DOM. It
-does not claim hidden branches, deleted messages, unloaded history, invisible
+This adapter captures only currently loaded messages in the active conversation
+DOM. The popup's total and role counts describe those currently loaded
+messages; they do not prove conversation completeness. The extension does not
+claim hidden branches, deleted messages, unloaded history, invisible
 attachment contents, private model reasoning, provider-side tool activity that
 the page does not expose, or another tab. Very long conversations may exceed
 the 2 MiB request limit. ChatGPT can change its DOM without notice; semantic

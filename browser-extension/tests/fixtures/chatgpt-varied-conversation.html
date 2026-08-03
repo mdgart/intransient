@@ -1,0 +1,40 @@
+<!doctype html>
+<html>
+  <head>
+    <title>Synthetic varied conversation | ChatGPT</title>
+  </head>
+  <body>
+    <main>
+      <article data-message-author-role="user"><div data-message-content><p>User one.</p></div></article>
+      <article data-message-author-role="user"><div data-message-content><p>User two.</p></div></article>
+      <article data-message-author-role="user"><div data-message-content><p>User three.</p></div></article>
+      <article data-message-author-role="user"><div data-message-content><p>User four.</p></div></article>
+      <article data-message-author-role="assistant">
+        <div data-message-content></div>
+        <div class="markdown"><p>Assistant from a later content container.</p></div>
+      </article>
+      <article data-message-author-role="assistant">
+        <div class="whitespace-pre-wrap">Assistant from a whitespace container.</div>
+      </article>
+      <article data-message-author-role="user"><div data-message-content><p>User five.</p></div></article>
+      <article data-message-author-role="assistant">
+        <p>Assistant from the message container fallback.</p>
+        <button>Copy response</button>
+      </article>
+      <article data-message-author-role="user"><div data-message-content><p>User six.</p></div></article>
+      <article data-message-author-role="assistant">
+        <div class="markdown">
+          <p>Run this:</p>
+          <div data-testid="code-block">
+            <div>
+              <span data-code-language>Bash</span>
+              <button data-testid="copy-code-button">Copy code</button>
+            </div>
+            <pre data-language="bash"><span data-code-language>Bash</span><button data-testid="copy-code-button">Copy</button><code class="language-bash">intransient receiver start --workspace ./demo
+echo ready</code></pre>
+          </div>
+        </div>
+      </article>
+    </main>
+  </body>
+</html>

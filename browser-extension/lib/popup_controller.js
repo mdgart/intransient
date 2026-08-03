@@ -7,20 +7,29 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   "use strict";
 
+  function messageCountSummary(summary) {
+    if (!summary) return "";
+    const user = summary.roles?.user ?? 0;
+    const assistant = summary.roles?.assistant ?? 0;
+    return `${summary.total} currently loaded messages (${user} user, ${assistant} assistant)`;
+  }
+
   function resultState(result) {
     if (!result || result.ok !== true) {
       return { kind: "error", message: result?.error || "Capture failed." };
     }
+    const summary = messageCountSummary(result.captureSummary);
+    const suffix = summary ? `: ${summary}.` : ".";
     if (result.status === "already-remembered") {
       return {
         kind: "duplicate",
-        message: "Already remembered — the existing capture was reused.",
+        message: `Already remembered — the existing capture was reused${suffix}`,
         captureId: result.capture?.id,
       };
     }
     return {
       kind: "success",
-      message: "Conversation remembered.",
+      message: `Conversation remembered${suffix}`,
       captureId: result.capture?.id,
     };
   }
@@ -93,5 +102,5 @@
     return { start, remember, testConnection };
   }
 
-  return { createPopupController, resultState };
+  return { createPopupController, messageCountSummary, resultState };
 });

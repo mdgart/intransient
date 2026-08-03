@@ -35,10 +35,11 @@ async function capture() {
   const adapter = IntransientAdapterRegistry.findAdapter(tab.url || "");
   if (!adapter) throw new Error("This page is not a supported ChatGPT conversation.");
   const captured = await extract(tab, adapter);
-  return IntransientTransport.request(await config(), "/v1/captures", {
+  const result = await IntransientTransport.request(await config(), "/v1/captures", {
     method: "POST",
     body: JSON.stringify(IntransientTransport.capturePayload(captured)),
   });
+  return IntransientTransport.withCaptureSummary(result, captured);
 }
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {

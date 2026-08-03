@@ -39,6 +39,21 @@
     };
   }
 
+  function captureSummary(capture) {
+    return {
+      scope: "currently-loaded",
+      total: capture.messageCount,
+      roles: {
+        user: capture.roleCounts.user,
+        assistant: capture.roleCounts.assistant,
+      },
+    };
+  }
+
+  function withCaptureSummary(result, capture) {
+    return { ...result, captureSummary: captureSummary(capture) };
+  }
+
   async function request(config, path, options = {}) {
     if (!config.pairingToken) throw new Error("Pairing token is not configured.");
     const receiverUrl = normalizeReceiverUrl(config.receiverUrl);
@@ -61,5 +76,12 @@
     return result;
   }
 
-  return { DEFAULT_RECEIVER_URL, capturePayload, normalizeReceiverUrl, request };
+  return {
+    DEFAULT_RECEIVER_URL,
+    capturePayload,
+    captureSummary,
+    normalizeReceiverUrl,
+    request,
+    withCaptureSummary,
+  };
 });

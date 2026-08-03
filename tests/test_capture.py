@@ -100,6 +100,46 @@ def test_existing_cli_ingestion_needs_no_optional_metadata(
     assert "source_provider" not in source
 
 
+def test_sources_show_renders_readable_transcript_and_preserves_json(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = workspace(tmp_path)
+    original = b"# Captured transcript\n\nUser message.\n\nAssistant response.\n"
+    source = WorkspaceCaptureService(root, fixed_clock).submit(
+        CaptureRequest(
+            original,
+            "conversation.md",
+            CaptureMetadata(source_system="manual", capture_mode="file-import"),
+        )
+    )
+
+    assert main(["sources", "show", str(source["id"]), "--workspace", str(root)]) == 0
+    readable = capsys.readouterr().out
+    assert "--- transcript ---\n\n# Document 1\n\n# Captured transcript\n" in readable
+    assert "\nUser message.\n\nAssistant response.\n" in readable
+    assert "transcript:" not in readable
+    assert "\\nUser message" not in readable
+
+    assert (
+        main(
+            [
+                "sources",
+                "show",
+                str(source["id"]),
+                "--workspace",
+                str(root),
+                "--json",
+            ]
+        )
+        == 0
+    )
+    structured = json.loads(capsys.readouterr().out)
+    assert structured["transcript"].startswith("---\nformat_version: 1\n")
+    assert structured["transcript"].endswith(
+        "# Document 1\n\n# Captured transcript\n\nUser message.\n\nAssistant response.\n"
+    )
+
+
 def test_file_and_stdin_cli_ingestion_persist_capture_metadata(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

@@ -11,6 +11,7 @@ const transport = require("../lib/transport.js");
 const { parseFixture } = require("./dom_fixture.js");
 
 const FIXTURE = path.join(__dirname, "fixtures/chatgpt-conversation.html");
+const VARIED_FIXTURE = path.join(__dirname, "fixtures/chatgpt-varied-conversation.html");
 const URL = "https://chatgpt.com/c/12345678-abcd-4000-8000-123456789abc?model=gpt#latest";
 
 test("detects only supported ChatGPT conversation pages", () => {
@@ -56,6 +57,60 @@ test("serializes visible messages in order without unrelated UI", () => {
   assert.doesNotMatch(markdown, /captured_at|2026-/);
 });
 
+test("preserves DOM order across consecutive and structurally varied messages", () => {
+  const document = parseFixture(VARIED_FIXTURE);
+  const messages = adapter.extractMessages(document);
+
+  assert.deepEqual(
+    messages.map((message) => message.role),
+    [
+      "user",
+      "user",
+      "user",
+      "user",
+      "assistant",
+      "assistant",
+      "user",
+      "assistant",
+      "user",
+      "assistant",
+    ],
+  );
+  assert.equal(messages[4].markdown, "Assistant from a later content container.");
+  assert.equal(messages[5].markdown, "Assistant from a whitespace container.");
+  assert.equal(messages[7].markdown, "Assistant from the message container fallback.");
+
+  const markdown = adapter.transcript(document, URL);
+  assert.match(
+    markdown,
+    /## User 1[\s\S]+## User 2[\s\S]+## User 3[\s\S]+## User 4[\s\S]+## Assistant 1[\s\S]+## Assistant 2[\s\S]+## User 5[\s\S]+## Assistant 3[\s\S]+## User 6[\s\S]+## Assistant 4/,
+  );
+});
+
+test("uses code language as the fence identifier and excludes code controls", () => {
+  const messages = adapter.extractMessages(parseFixture(VARIED_FIXTURE));
+  const codeMessage = messages.at(-1).markdown;
+
+  assert.equal(
+    codeMessage,
+    "Run this:\n\n```bash\nintransient receiver start --workspace ./demo\necho ready\n```",
+  );
+  assert.doesNotMatch(codeMessage, /Bashintransient|Copy code|Copy\n/);
+});
+
+test("reports currently loaded message and role counts", () => {
+  const capture = adapter.capture(parseFixture(VARIED_FIXTURE), URL);
+
+  assert.equal(capture.messageScope, "currently-loaded");
+  assert.equal(capture.messageCount, 10);
+  assert.deepEqual(capture.roleCounts, { user: 6, assistant: 4 });
+  assert.deepEqual(transport.captureSummary(capture), {
+    scope: "currently-loaded",
+    total: 10,
+    roles: { user: 6, assistant: 4 },
+  });
+});
+
 test("builds the versioned provider-neutral capture payload", () => {
   const capture = adapter.capture(parseFixture(FIXTURE), URL);
   const payload = transport.capturePayload(capture);
@@ -72,6 +127,8 @@ test("builds the versioned provider-neutral capture payload", () => {
   );
   assert.equal(Object.hasOwn(payload.metadata, "workspace_id"), false);
   assert.equal(Object.hasOwn(payload.metadata, "project_id"), false);
+  assert.equal(Object.hasOwn(payload, "messageCount"), false);
+  assert.equal(Object.hasOwn(payload.metadata, "roleCounts"), false);
 });
 
 test("adapter registry returns ChatGPT and rejects unsupported pages", () => {

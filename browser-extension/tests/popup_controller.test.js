@@ -36,7 +36,16 @@ test("does not capture before explicit remember action", async () => {
     status: async () => ({ workspace: { name: "Synthetic workspace" } }),
     capture: async () => {
       captureCalls += 1;
-      return { ok: true, status: "captured", capture: { id: "discussion-one" } };
+      return {
+        ok: true,
+        status: "captured",
+        capture: { id: "discussion-one" },
+        captureSummary: {
+          scope: "currently-loaded",
+          total: 9,
+          roles: { user: 6, assistant: 3 },
+        },
+      };
     },
   });
 
@@ -47,6 +56,10 @@ test("does not capture before explicit remember action", async () => {
   await page.remember();
   assert.equal(captureCalls, 1);
   assert.equal(page.renders.at(-1).kind, "success");
+  assert.match(
+    page.renders.at(-1).message,
+    /9 currently loaded messages \(6 user, 3 assistant\)/,
+  );
 });
 
 test("shows unsupported pages clearly", async () => {
@@ -67,20 +80,39 @@ test("shows unsupported pages clearly", async () => {
   assert.match(page.renders.at(-1).message, /ChatGPT conversation/);
 });
 
-test("maps success, idempotent duplicate, and error states", () => {
+test("maps success, idempotent duplicate, counts, and error states", () => {
   assert.deepEqual(
-    resultState({ ok: true, status: "captured", capture: { id: "discussion-new" } }),
-    { kind: "success", message: "Conversation remembered.", captureId: "discussion-new" },
+    resultState({
+      ok: true,
+      status: "captured",
+      capture: { id: "discussion-new" },
+      captureSummary: {
+        scope: "currently-loaded",
+        total: 10,
+        roles: { user: 6, assistant: 4 },
+      },
+    }),
+    {
+      kind: "success",
+      message: "Conversation remembered: 10 currently loaded messages (6 user, 4 assistant).",
+      captureId: "discussion-new",
+    },
   );
   assert.deepEqual(
     resultState({
       ok: true,
       status: "already-remembered",
       capture: { id: "discussion-existing" },
+      captureSummary: {
+        scope: "currently-loaded",
+        total: 10,
+        roles: { user: 6, assistant: 4 },
+      },
     }),
     {
       kind: "duplicate",
-      message: "Already remembered — the existing capture was reused.",
+      message:
+        "Already remembered — the existing capture was reused: 10 currently loaded messages (6 user, 4 assistant).",
       captureId: "discussion-existing",
     },
   );

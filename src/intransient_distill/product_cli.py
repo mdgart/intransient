@@ -151,6 +151,22 @@ def _print(value: Any, as_json: bool = False) -> None:
         print(value)
 
 
+def _print_source(value: dict[str, Any], as_json: bool = False) -> None:
+    if as_json:
+        _print(value, True)
+        return
+    transcript = str(value.get("transcript", ""))
+    if transcript.startswith("---\n"):
+        frontmatter_end = transcript.find("\n---\n", 4)
+        if frontmatter_end >= 0:
+            transcript = transcript[frontmatter_end + 5 :]
+    transcript = transcript.strip("\r\n")
+    metadata = {key: item for key, item in value.items() if key != "transcript"}
+    _print(metadata)
+    print("\n--- transcript ---\n")
+    print(transcript)
+
+
 def main(argv: list[str] | None = None, stdin: BinaryIO | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
@@ -239,7 +255,10 @@ def main(argv: list[str] | None = None, stdin: BinaryIO | None = None) -> int:
             value = show_node(root, args.node_id)
         else:
             value = related(root, args.node_id)
-        _print(value, args.as_json)
+        if args.command == "sources" and args.action == "show":
+            _print_source(value, args.as_json)
+        else:
+            _print(value, args.as_json)
     except (
         OSError,
         ReceiverError,
