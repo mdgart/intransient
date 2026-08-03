@@ -3,7 +3,9 @@
 ## Status and finding
 
 This is an experimental, developer-installed workflow. It is not production
-ready and has not yet passed the required authenticated-browser test.
+ready. Authenticated-browser dogfooding has now validated a small conversation
+and exposed a reproducible false structural-conflict classification on a medium
+conversation; the correction still requires an authenticated-browser retest.
 
 The first real Intransient dogfood run completed the full capture, distillation,
 human-review, confirmation, and search path. Its source nevertheless contained
@@ -14,6 +16,31 @@ recover evidence that capture never retained.
 Loaded-DOM capture remains truthful and useful, but it is not sufficient as the
 mainstream experience when ChatGPT virtualizes or lazily loads conversation
 turns.
+
+### Authenticated-browser evidence
+
+A four-message conversation exposed stable IDs, reached both boundaries,
+reconciled one connected sequence without gaps, cycles, or conflicts, restored
+the reading position, and produced `reachable`. Repeating unchanged content was
+idempotent. Extending the conversation produced a new immutable snapshot under
+the same external conversation ID. One expanded run reported restoration
+failure even though it visibly returned to the same message with a small pixel
+offset.
+
+A 30-message conversation (15 user and 15 assistant messages) reached both
+boundaries and observed one connected sequence over 34 windows, including 12
+duplicate windows. It reported 15 structural conflicts and therefore persisted
+truthful `partial` coverage. Manual inspection found all 30 turns plus beginning,
+middle, and ending canaries once and in order.
+
+The collector did not persist raw observation windows, so the original live
+diagnostic cannot be retroactively split into categories. A sanitized fixture
+matching the observed counts and order reproduces the exact old total as eight
+multiple-predecessor and seven multiple-successor classifications. The old
+algorithm treated each consecutive pair in a transient rendered subset as an
+immediate global adjacency. When another window supplied an omitted middle
+message, the earlier order-consistent shortcut looked like a second predecessor
+and successor. The graph was not contradictory; those edges were transitive.
 
 ## Experimental collector
 
@@ -32,9 +59,12 @@ React state, call page-owned private functions, or access another tab.
 
 Before any experimental snapshot is sent to the receiver, the popup shows
 counts, stable-ID availability, boundary observations, chain connectivity,
-conflicts, gaps, stop reason, and a categorical coverage state. Saving requires
-a separate click. Partial or unknown results are labeled **Save partial snapshot
-anyway** and are never submitted silently.
+conflicts, gaps, stop reason, a categorical coverage state, and a scrollable
+Markdown transcript preview. Preview text remains local to the extension until
+save. It is bounded to 64 KiB for popup responsiveness and says when the full
+unsaved collection is larger. Saving requires a separate click. Partial or
+unknown results are labeled **Save partial snapshot anyway** and are never
+submitted silently.
 
 ## Stable message identity and DOM windows
 
@@ -58,11 +88,20 @@ Window B:      m2 → m3 → m4
 Window C:                m4 → m5
 ```
 
-the browser-independent reconciler accumulates observed adjacency edges and
-deterministically topologically orders the graph. Multiple connected components
-indicate a gap. Multiple predecessors or successors indicate structural
-conflict. A cycle indicates inconsistent observations. Consecutive messages
-with the same role are preserved.
+the browser-independent reconciler accumulates observed ordering edges and
+deterministically topologically orders the graph. Repeated edges are idempotent.
+Before testing branch shape, it removes an edge only when another observed path
+already proves the same ordering, so transient subset shortcuts do not pretend
+to be immediate neighbors. Multiple connected components indicate a gap.
+Multiple predecessors or successors after this transitive reduction indicate a
+genuine unresolved branch shape. A cycle indicates contradictory ordering.
+Consecutive messages with the same role are preserved.
+
+Within one observation, exact duplicate semantic representations of one stable
+ID, role, and normalized Markdown collapse to one message. A repeated stable ID
+with a changed role or normalized content remains a mutation and ID-collision
+failure. Non-contiguous reuse within one observation is also a collision. Two
+stable IDs are never collapsed merely because their text matches.
 
 ## Coverage semantics
 
@@ -97,13 +136,41 @@ SQLite. Existing canonical sources are not rewritten.
 
 The popup can display a local diagnostic record containing only extension and
 adapter versions, window and role counts, stable-ID availability, duplicate
-window count, boundary flags, component/conflict/cycle/gap state, stop reason,
-elapsed time, scroll restoration, and configured limits.
+window count, boundary flags, component/conflict/cycle/gap state, aggregate
+reconciliation category counts, stop reason, elapsed time, categorical scroll
+restoration, and configured limits.
+
+The category counts distinguish:
+
+* repeated-edge observation (non-conflicting);
+* exact duplicate semantic containers (non-conflicting when contiguous and
+  identical);
+* multiple-predecessor and multiple-successor conflicts after transitive
+  reduction;
+* role and content mutation;
+* stable-ID collision or reuse;
+* contradictory ordering;
+* branch-shaped structure; and
+* other structural conflict.
 
 Diagnostics exclude transcript text, title, URL, external conversation ID,
 message IDs, tokens, workspace paths, raw DOM, cookies, browser storage, and
-user identity. They are not transmitted remotely. Synthetic tests include a
-secret canary and prove it is absent from serialized diagnostics.
+user identity, or hashes derived from message content or IDs. They are not
+transmitted remotely. Synthetic tests include secret text and stable-ID canaries,
+prove they exist in unsafe reconciliation state, and prove they are absent from
+serialized diagnostics. Transcript preview content is deliberately separate
+from diagnostics.
+
+## Scroll restoration
+
+Restoration is evaluated against the meaningful reading position. When a stable
+visible message anchor is available, returning to that same message within 32
+pixels of its prior relative offset succeeds. If no anchor geometry is
+available, a 32-pixel scroll-position tolerance is used. A changed visible
+message, changed top/bottom boundary state, larger relative offset, larger pixel
+drift, or restoration error fails. A genuine restoration failure continues to
+downgrade an otherwise completed collection to `partial`; this spike does not
+separate UX restoration from coverage truth.
 
 ## Stop conditions and limitations
 
@@ -129,7 +196,9 @@ the beginning, middle, and end.
 2. Run **Collect reachable conversation (Experimental)** and record the count.
 3. Verify whether stable IDs are reported.
 4. Verify top and bottom flags and connected-chain status.
-5. Inspect the unsaved preview and then explicitly save it.
+5. Inspect the unsaved transcript preview and then explicitly save it. If the
+   popup marks a bounded preview as truncated, save only non-sensitive test
+   content and inspect the complete stored transcript afterward.
 6. Confirm the stored transcript contains all three known phrases in order.
 7. Check headings, lists, quotes, inline code, fenced code, and visible attachment
    metadata.
@@ -141,8 +210,10 @@ the beginning, middle, and end.
 12. Search the diagnostic output for phrases, IDs, title, URL, tokens, paths,
     and other content canaries; none may appear.
 
-This procedure has not been run by Codex because no authenticated browser was
-controlled during implementation.
+The first procedure was performed manually and produced the evidence above.
+After reloading this corrected branch, repeat it to validate the transitive-edge
+fix, category counts, duplicate-container handling, bounded transcript preview,
+and anchored restoration on the current ChatGPT DOM.
 
 ## Success and failure criteria
 
@@ -156,16 +227,18 @@ detachment, ordering, or privacy problems. Stop this strategy if stable identity
 or overlapping windows are not exposed reliably enough to distinguish gaps and
 duplicates.
 
-Current recommendation: **Revise.** Synthetic evidence shows that the algorithm
-and privacy boundary are testable, but stable-ID availability and virtualization
-behavior on a real ChatGPT page remain unverified.
+Current recommendation: **Revise.** The false-conflict pattern is reproduced and
+corrected deterministically, but the corrected branch has not yet been rerun in
+an authenticated ChatGPT browser. `Proceed` requires that retest to show zero
+conflicts for the normal medium conversation while genuine synthetic conflicts
+continue to fail.
 
 ## Alternatives
 
 | Strategy | Assessment |
 | --- | --- |
 | Currently loaded DOM capture | Implemented and truthful; insufficient for long virtualized conversations |
-| Explicit scrolling and window reconciliation | Implemented experimentally; requires live stable-ID and virtualization validation |
+| Explicit scrolling and window reconciliation | Implemented experimentally; the transitive-edge correction requires authenticated-browser retest |
 | Repeated immutable snapshot reconciliation | Preserves history safely but cannot prove omitted middle turns were ever observed |
 | User-provided ChatGPT export/import | Strong fallback when an authorized export contains the needed active branch; requires import-format work |
 | User-provided shared or copied transcript | Practical fallback with user-visible scope; fidelity depends on supplied material |

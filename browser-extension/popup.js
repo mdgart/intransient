@@ -4,6 +4,9 @@ const elements = {
   status: document.querySelector("#status"),
   captureId: document.querySelector("#capture-id"),
   coverage: document.querySelector("#coverage"),
+  transcriptPreview: document.querySelector("#transcript-preview"),
+  previewNotice: document.querySelector("#preview-notice"),
+  previewOutput: document.querySelector("#preview-output"),
   diagnostics: document.querySelector("#diagnostics"),
   diagnosticOutput: document.querySelector("#diagnostic-output"),
   remember: document.querySelector("#remember"),
@@ -44,6 +47,13 @@ const view = {
           `Stopped: ${state.collectionSummary.stopReason}`,
         ].join("\n")
       : "";
+    elements.transcriptPreview.hidden = !state.transcriptPreview;
+    elements.previewNotice.textContent = state.transcriptPreview
+      ? state.transcriptPreview.truncated
+        ? `This bounded preview shows ${state.transcriptPreview.displayedBytes} of ${state.transcriptPreview.totalBytes} UTF-8 bytes. The full collection remains local until you save.`
+        : "This collection remains local until you click save."
+      : "";
+    elements.previewOutput.textContent = state.transcriptPreview?.text || "";
     elements.diagnostics.hidden = !state.diagnostic;
     elements.diagnosticOutput.textContent = state.diagnostic
       ? JSON.stringify(state.diagnostic, null, 2)

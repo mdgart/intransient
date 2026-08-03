@@ -14,7 +14,10 @@
     maxIterations: 120,
     maxNoProgress: 4,
     renderWaitMs: 250,
+    restorationSettleMs: 100,
+    restorationTolerancePx: 32,
     payloadLimitBytes: 2 * 1024 * 1024,
+    previewLimitBytes: 64 * 1024,
   });
   let activeState = null;
   let pendingCapture = null;
@@ -69,12 +72,66 @@
       reachedBottom: result.reachedBottom,
       connectedComponentCount: result.reconciliation.connectedComponentCount,
       conflictCount: result.reconciliation.conflictCount,
+      reconciliationCategoryCounts: { ...result.reconciliation.categoryCounts },
       cycleDetected: result.reconciliation.cycleDetected,
       gapStatus: result.reconciliation.gapStatus,
       stopReason: result.stopReason,
       elapsedMs: result.elapsedMs,
       scrollRestored: result.scrollRestored,
+      scrollRestorationStatus: result.scrollRestorationStatus,
       limits: { ...limits },
+    };
+  }
+
+  function restorationState(environment) {
+    if (typeof environment.restorationState === "function") return environment.restorationState();
+    return {
+      anchorKey: null,
+      anchorOffset: null,
+      atTop: environment.atTop(),
+      atBottom: environment.atBottom(),
+      scrollTop: environment.position(),
+    };
+  }
+
+  function restorationStatus(before, after, tolerance) {
+    if (before.atTop !== after.atTop || before.atBottom !== after.atBottom) {
+      return "different-boundary";
+    }
+    if (before.anchorKey && after.anchorKey) {
+      if (before.anchorKey !== after.anchorKey) return "different-visible-message";
+      const drift = Math.abs(Number(before.anchorOffset || 0) - Number(after.anchorOffset || 0));
+      return drift <= tolerance ? "same-visible-message" : "visible-message-offset-changed";
+    }
+    const drift = Math.abs(Number(before.scrollTop || 0) - Number(after.scrollTop || 0));
+    return drift === 0 ? "exact-scroll-position" : drift <= tolerance ? "pixel-tolerance" : "pixel-drift";
+  }
+
+  function restorationSucceeded(status) {
+    return new Set(["same-visible-message", "exact-scroll-position", "pixel-tolerance"]).has(
+      status,
+    );
+  }
+
+  function boundedTranscriptPreview(transcript, limitBytes) {
+    const encoder = new TextEncoder();
+    const totalBytes = encoder.encode(transcript).byteLength;
+    if (totalBytes <= limitBytes) {
+      return { text: transcript, truncated: false, displayedBytes: totalBytes, totalBytes };
+    }
+    let low = 0;
+    let high = transcript.length;
+    while (low < high) {
+      const middle = Math.ceil((low + high) / 2);
+      if (encoder.encode(transcript.slice(0, middle)).byteLength <= limitBytes) low = middle;
+      else high = middle - 1;
+    }
+    const text = transcript.slice(0, low);
+    return {
+      text,
+      truncated: true,
+      displayedBytes: encoder.encode(text).byteLength,
+      totalBytes,
     };
   }
 
@@ -82,6 +139,7 @@
     const limits = { ...DEFAULT_LIMITS, ...requestedLimits };
     const startedAt = environment.now();
     const originalPosition = environment.position();
+    const originalRestorationState = restorationState(environment);
     const windows = [];
     let iterations = 0;
     let noProgress = 0;
@@ -155,6 +213,7 @@
     }
 
     let scrollRestored = false;
+    let scrollRestorationStatus = "not-attempted";
     try {
       await walk(-1);
       if (!stopReason) await walk(1);
@@ -174,9 +233,16 @@
     } finally {
       try {
         environment.restore(originalPosition);
-        scrollRestored = environment.position() === originalPosition;
+        if (limits.restorationSettleMs > 0) await environment.wait(limits.restorationSettleMs);
+        scrollRestorationStatus = restorationStatus(
+          originalRestorationState,
+          restorationState(environment),
+          limits.restorationTolerancePx,
+        );
+        scrollRestored = restorationSucceeded(scrollRestorationStatus);
       } catch (_error) {
         scrollRestored = false;
+        scrollRestorationStatus = "restoration-error";
       }
     }
     if (!scrollRestored && stopReason === "completed") stopReason = "scroll-restore-failed";
@@ -194,6 +260,7 @@
       stopReason,
       elapsedMs: Math.max(0, environment.now() - startedAt),
       scrollRestored,
+      scrollRestorationStatus,
       reconciliation: reconciled,
       coverage: coverage(stopReason, reconciled, reachedTop, reachedBottom),
       limits,
@@ -203,6 +270,29 @@
   function browserEnvironment(documentValue, adapter, state) {
     const container = adapter.findScrollContainer(documentValue);
     if (!container) return null;
+    function restorationStateValue() {
+      const scrollTop = Number(container.scrollTop || 0);
+      const atTop = scrollTop <= 1;
+      const atBottom =
+        scrollTop + Number(container.clientHeight || 0) >= Number(container.scrollHeight || 0) - 1;
+      const containerTop = Number(container.getBoundingClientRect?.().top || 0);
+      const candidates = Array.from(documentValue.querySelectorAll("[data-message-author-role]"))
+        .map((message) => ({
+          anchorKey: adapter.stableMessageId(message),
+          rect: message.getBoundingClientRect?.(),
+        }))
+        .filter((candidate) => candidate.anchorKey && candidate.rect)
+        .filter((candidate) => candidate.rect.bottom > containerTop)
+        .sort((left, right) => Math.abs(left.rect.top - containerTop) - Math.abs(right.rect.top - containerTop));
+      const anchor = candidates[0] || null;
+      return {
+        anchorKey: anchor?.anchorKey || null,
+        anchorOffset: anchor ? anchor.rect.top - containerTop : null,
+        atTop,
+        atBottom,
+        scrollTop,
+      };
+    }
     return {
       attached: () => container.isConnected !== false,
       atTop: () => Number(container.scrollTop || 0) <= 1,
@@ -212,6 +302,7 @@
       cancelled: () => state.cancelled,
       now: () => Date.now(),
       position: () => Number(container.scrollTop || 0),
+      restorationState: restorationStateValue,
       restore: (position) => {
         container.scrollTop = position;
       },
@@ -225,7 +316,7 @@
     };
   }
 
-  function publicResult(result, adapterVersion, transcriptBytes) {
+  function publicResult(result, adapterVersion, transcriptBytes, transcript = null) {
     const details = diagnostic(result, adapterVersion, result.limits);
     return {
       ok: true,
@@ -244,6 +335,9 @@
         payloadWithinLimit: transcriptBytes < result.limits.payloadLimitBytes,
       },
       diagnostic: details,
+      transcriptPreview: transcript
+        ? boundedTranscriptPreview(transcript, result.limits.previewLimitBytes)
+        : null,
       requiresConfirmation: result.stopReason !== "cancelled",
     };
   }
@@ -267,6 +361,7 @@
         stopReason: "scroll-container-unavailable",
         elapsedMs: 0,
         scrollRestored: true,
+        scrollRestorationStatus: "not-needed",
         reconciliation: reconciliation.reconcileWindows([]),
         coverage: {
           captureScope: "reachable-active-branch",
@@ -291,7 +386,12 @@
       const transcriptBytes = pendingCapture
         ? new TextEncoder().encode(pendingCapture.transcript).byteLength
         : 0;
-      return publicResult(result, adapter.ADAPTER_VERSION, transcriptBytes);
+      return publicResult(
+        result,
+        adapter.ADAPTER_VERSION,
+        transcriptBytes,
+        pendingCapture?.transcript || null,
+      );
     } finally {
       activeState = null;
     }
@@ -315,10 +415,12 @@
     DEFAULT_LIMITS,
     cancel,
     collectReachable,
+    boundedTranscriptPreview,
     diagnostic,
     discardPending,
     peekPending,
     publicResult,
+    restorationStatus,
     start,
   };
 });

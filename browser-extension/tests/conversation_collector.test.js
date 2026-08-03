@@ -23,6 +23,7 @@ function virtualEnvironment(source, options = {}) {
     waits: 0,
     cancelled: false,
     attached: true,
+    restored: false,
   };
   state.originalPosition = state.position;
   const environment = {
@@ -33,8 +34,17 @@ function virtualEnvironment(source, options = {}) {
     now: () => state.now,
     position: () => state.position,
     restore: (position) => {
-      state.position = position;
+      state.restored = true;
+      state.position = Math.max(0, Math.min(state.source.length - 1, position + (options.restorePositionDelta || 0)));
     },
+    restorationState: () => ({
+      anchorKey:
+        state.source[state.position]?.stableId || null,
+      anchorOffset: state.restored ? options.restoreOffset || 0 : 0,
+      atTop: state.position === 0,
+      atBottom: state.position >= Math.max(0, state.source.length - state.windowSize),
+      scrollTop: state.position,
+    }),
     scroll: (direction) => {
       if (options.freezeScroll) return;
       const maximum = Math.max(0, state.source.length - state.windowSize);
@@ -175,6 +185,32 @@ test("scroll position is restored after collector failure", async () => {
   assert.equal(state.position, state.originalPosition);
 });
 
+test("small pixel restoration drift on the same visible message passes", async () => {
+  const { environment } = virtualEnvironment(messages(12), {
+    windowSize: 4,
+    restoreOffset: 12,
+  });
+  const result = await collector.collectReachable(environment, { restorationTolerancePx: 32 });
+
+  assert.equal(result.scrollRestored, true);
+  assert.equal(result.scrollRestorationStatus, "same-visible-message");
+  assert.equal(result.stopReason, "completed");
+});
+
+test("restoration to a materially different visible message fails", async () => {
+  const { environment } = virtualEnvironment(messages(12), {
+    windowSize: 4,
+    position: 5,
+    restorePositionDelta: -2,
+  });
+  const result = await collector.collectReachable(environment);
+
+  assert.equal(result.scrollRestored, false);
+  assert.equal(result.scrollRestorationStatus, "different-visible-message");
+  assert.equal(result.stopReason, "scroll-restore-failed");
+  assert.equal(result.coverage.completenessStatus, "partial");
+});
+
 test("privacy diagnostics exclude content, IDs, titles, URLs, tokens, paths, and raw DOM", async () => {
   const canary = [
     {
@@ -203,4 +239,20 @@ test("privacy diagnostics exclude content, IDs, titles, URLs, tokens, paths, and
   ]) {
     assert.equal(serialized.includes(forbidden), false);
   }
+  assert.equal(typeof diagnostic.reconciliationCategoryCounts, "object");
+  assert.equal(
+    Object.hasOwn(diagnostic.reconciliationCategoryCounts, "repeated-edge-observation"),
+    true,
+  );
+  assert.equal(typeof diagnostic.scrollRestorationStatus, "string");
+});
+
+test("bounded transcript preview is local content outside privacy-safe diagnostics", () => {
+  const transcript = `# Conversation\n\n${"visible markdown\n".repeat(100)}`;
+  const preview = collector.boundedTranscriptPreview(transcript, 64);
+
+  assert.equal(preview.truncated, true);
+  assert.equal(preview.displayedBytes <= 64, true);
+  assert.equal(preview.totalBytes > preview.displayedBytes, true);
+  assert.match(preview.text, /# Conversation/);
 });

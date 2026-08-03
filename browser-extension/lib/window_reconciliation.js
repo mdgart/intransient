@@ -5,6 +5,23 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   "use strict";
 
+  const CATEGORY_NAMES = Object.freeze([
+    "repeated-edge-observation",
+    "duplicate-semantic-container",
+    "multiple-predecessor-conflict",
+    "multiple-successor-conflict",
+    "role-mutation",
+    "content-mutation",
+    "stable-id-collision-or-reuse",
+    "contradictory-ordering",
+    "branch-shaped-structure",
+    "other-structural-conflict",
+  ]);
+
+  function emptyCategoryCounts() {
+    return Object.fromEntries(CATEGORY_NAMES.map((name) => [name, 0]));
+  }
+
   function compareRecords(left, right) {
     return (
       left.firstWindow - right.firstWindow ||
@@ -13,11 +30,29 @@
     );
   }
 
+  function normalizedRole(value) {
+    return value === "user" || value === "assistant" ? value : "other";
+  }
+
+  function normalizedMarkdown(value) {
+    return String(value || "")
+      .replace(/\r\n?/g, "\n")
+      .replace(/[ \t]+$/gm, "")
+      .trim();
+  }
+
+  function normalizedMessage(message) {
+    return {
+      stableId: message.stableId || null,
+      role: normalizedRole(message.role),
+      markdown: normalizedMarkdown(message.markdown),
+    };
+  }
+
   function roleCounts(messages) {
     return messages.reduce(
       (counts, message) => {
-        const role = message.role === "user" || message.role === "assistant" ? message.role : "other";
-        counts[role] += 1;
+        counts[normalizedRole(message.role)] += 1;
         return counts;
       },
       { user: 0, assistant: 0, other: 0 },
@@ -40,38 +75,115 @@
     return count;
   }
 
+  function pathExists(outgoing, start, target, skippedEdge) {
+    const seen = new Set();
+    const stack = [start];
+    while (stack.length > 0) {
+      const current = stack.pop();
+      if (!seen.add(current)) continue;
+      for (const next of outgoing.get(current) || []) {
+        if (current === skippedEdge[0] && next === skippedEdge[1]) continue;
+        if (next === target) return true;
+        if (!seen.has(next)) stack.push(next);
+      }
+    }
+    return false;
+  }
+
+  function reducedEdges(records, outgoing) {
+    const reducedOutgoing = new Map(
+      Array.from(records.keys(), (stableId) => [stableId, new Set(outgoing.get(stableId) || [])]),
+    );
+    for (const [before, targets] of outgoing) {
+      for (const after of targets) {
+        if (pathExists(outgoing, before, after, [before, after])) {
+          reducedOutgoing.get(before).delete(after);
+        }
+      }
+    }
+    const reducedIncoming = new Map(
+      Array.from(records.keys(), (stableId) => [stableId, new Set()]),
+    );
+    for (const [before, targets] of reducedOutgoing) {
+      for (const after of targets) reducedIncoming.get(after).add(before);
+    }
+    return { outgoing: reducedOutgoing, incoming: reducedIncoming };
+  }
+
   function reconcileWindows(windows) {
     const records = new Map();
     const outgoing = new Map();
     const incoming = new Map();
     const conflicts = [];
     const conflictKeys = new Set();
+    const categoryCounts = emptyCategoryCounts();
     const windowSignatures = new Set();
     let duplicateWindowCount = 0;
     let stableIdsAvailable = true;
 
-    function addConflict(type, stableId) {
-      const key = `${type}:${stableId}`;
+    function observeCategory(type) {
+      categoryCounts[type] += 1;
+    }
+
+    function addConflict(type, identity) {
+      const key = `${type}:${identity}`;
       if (conflictKeys.has(key)) return;
       conflictKeys.add(key);
+      categoryCounts[type] += 1;
       conflicts.push({ type });
     }
 
     windows.forEach((windowMessages, windowIndex) => {
-      const stableIds = [];
-      windowMessages.forEach((message, position) => {
+      const normalizedWindow = [];
+      const seenInWindow = new Map();
+      windowMessages.forEach((rawMessage, rawPosition) => {
+        const message = normalizedMessage(rawMessage);
         if (!message.stableId) {
           stableIdsAvailable = false;
+          normalizedWindow.push(message);
           return;
         }
+        const previousInWindow = seenInWindow.get(message.stableId);
+        if (previousInWindow) {
+          const sameRole = previousInWindow.message.role === message.role;
+          const sameContent = previousInWindow.message.markdown === message.markdown;
+          if (sameRole && sameContent) {
+            observeCategory("duplicate-semantic-container");
+            if (rawPosition !== previousInWindow.lastRawPosition + 1) {
+              addConflict("stable-id-collision-or-reuse", message.stableId);
+            }
+          } else {
+            if (!sameRole) addConflict("role-mutation", message.stableId);
+            if (!sameContent) addConflict("content-mutation", message.stableId);
+            addConflict("stable-id-collision-or-reuse", message.stableId);
+          }
+          previousInWindow.lastRawPosition = rawPosition;
+          return;
+        }
+        seenInWindow.set(message.stableId, {
+          message,
+          lastRawPosition: rawPosition,
+        });
+        normalizedWindow.push(message);
+      });
+
+      const stableIds = [];
+      normalizedWindow.forEach((message, position) => {
+        if (!message.stableId) return;
         const stableId = message.stableId;
         stableIds.push(stableId);
         const existing = records.get(stableId);
         if (existing) {
           existing.lastWindow = windowIndex;
           existing.lastPosition = position;
-          if (existing.role !== message.role) addConflict("role-mutation", stableId);
-          if (existing.markdown !== message.markdown) addConflict("content-mutation", stableId);
+          if (existing.role !== message.role) {
+            addConflict("role-mutation", stableId);
+            addConflict("stable-id-collision-or-reuse", stableId);
+          }
+          if (existing.markdown !== message.markdown) {
+            addConflict("content-mutation", stableId);
+            addConflict("stable-id-collision-or-reuse", stableId);
+          }
         } else {
           records.set(stableId, {
             stableId,
@@ -86,20 +198,29 @@
           incoming.set(stableId, new Set());
         }
       });
-      if (stableIds.length !== windowMessages.length) return;
+      if (stableIds.length !== normalizedWindow.length) return;
       const signature = JSON.stringify(stableIds);
       if (windowSignatures.has(signature)) duplicateWindowCount += 1;
       else windowSignatures.add(signature);
       for (let index = 0; index + 1 < stableIds.length; index += 1) {
         const before = stableIds[index];
         const after = stableIds[index + 1];
-        outgoing.get(before).add(after);
-        incoming.get(after).add(before);
+        if (outgoing.get(after)?.has(before)) {
+          addConflict("contradictory-ordering", [before, after].sort().join("\u0000"));
+        }
+        if (outgoing.get(before).has(after)) observeCategory("repeated-edge-observation");
+        else {
+          outgoing.get(before).add(after);
+          incoming.get(after).add(before);
+        }
       }
     });
 
     if (!stableIdsAvailable) {
-      const messages = (windows[0] || []).map(({ role, markdown }) => ({ role, markdown }));
+      const messages = (windows[0] || []).map(normalizedMessage).map(({ role, markdown }) => ({
+        role,
+        markdown,
+      }));
       return {
         messages,
         stableIdsAvailable: false,
@@ -107,17 +228,11 @@
         connectedComponentCount: null,
         conflictCount: conflicts.length,
         conflicts,
+        categoryCounts,
         cycleDetected: false,
         gapStatus: "unknown",
         roleCounts: roleCounts(messages),
       };
-    }
-
-    for (const [stableId, targets] of outgoing) {
-      if (targets.size > 1) addConflict("multiple-successors", stableId);
-    }
-    for (const [stableId, sources] of incoming) {
-      if (sources.size > 1) addConflict("multiple-predecessors", stableId);
     }
 
     const componentCount = records.size === 0 ? 0 : components(records, outgoing, incoming);
@@ -141,11 +256,28 @@
     }
     const cycleDetected = ordered.length !== records.size;
     if (cycleDetected) {
+      addConflict("contradictory-ordering", "cycle");
       for (const record of Array.from(records.values()).sort(compareRecords)) {
         if (!ordered.includes(record)) ordered.push(record);
       }
-      conflicts.push({ type: "cycle" });
     }
+
+    if (!cycleDetected) {
+      const reduced = reducedEdges(records, outgoing);
+      for (const [stableId, targets] of reduced.outgoing) {
+        if (targets.size > 1) {
+          addConflict("multiple-successor-conflict", stableId);
+          addConflict("branch-shaped-structure", `successor:${stableId}`);
+        }
+      }
+      for (const [stableId, sources] of reduced.incoming) {
+        if (sources.size > 1) {
+          addConflict("multiple-predecessor-conflict", stableId);
+          addConflict("branch-shaped-structure", `predecessor:${stableId}`);
+        }
+      }
+    }
+
     const messages = ordered.map(({ stableId, role, markdown }) => ({ stableId, role, markdown }));
     return {
       messages,
@@ -154,11 +286,12 @@
       connectedComponentCount: componentCount,
       conflictCount: conflicts.length,
       conflicts,
+      categoryCounts,
       cycleDetected,
       gapStatus: componentCount > 1 ? "observed-gap" : "none-observed",
       roleCounts: roleCounts(messages),
     };
   }
 
-  return { reconcileWindows, roleCounts };
+  return { CATEGORY_NAMES, reconcileWindows, roleCounts };
 });

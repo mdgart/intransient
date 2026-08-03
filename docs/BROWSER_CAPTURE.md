@@ -22,7 +22,8 @@ modify knowledge, or enable automatic/background capture.
 That preview is complete. The current experimental spike adds a separate
 **Collect reachable conversation (Experimental)** action that scrolls through
 rendered DOM windows, reconciles stable message IDs when available, restores
-the original scroll position, and shows a coverage result before submission.
+the original reading position, and shows a coverage result plus a bounded
+unsaved transcript preview before submission.
 See [ChatGPT capture-completeness spike](CHATGPT_CAPTURE_COMPLETENESS_SPIKE.md).
 
 ## Architecture and HTTP contract
@@ -137,11 +138,20 @@ bytes.
 
 The experimental collector does not replace this path. It probes stable IDs on
 semantic message elements or ancestors, observes overlapping windows while
-scrolling, and uses a browser-independent directed-chain reconciler. It stops
-truthfully for missing IDs, streaming responses, gaps, conflicts, mutation,
-limits, cancellation, or DOM detachment. Every result is previewed before save;
-partial or unknown results require an explicit **Save partial snapshot anyway**
-action.
+scrolling, and uses a browser-independent directed-chain reconciler. Repeated
+edges are idempotent, order-consistent transitive shortcuts are removed before
+branch checks, and exact duplicate same-ID semantic containers collapse without
+merging distinct IDs. Role/content mutation, ID reuse, irreducible branching,
+contradictory ordering, cycles, and gaps still fail truthfully. The popup shows
+a scrollable Markdown transcript preview before save; it is limited to 64 KiB
+and clearly marks truncation. Partial or unknown results require an explicit
+**Save partial snapshot anyway** action.
+
+Scroll restoration uses the same visible stable message and its relative offset
+when available, with a 32-pixel tolerance for browser layout drift. A changed
+message or boundary position remains a failure. Diagnostics report only
+aggregate reconciliation categories and categorical restoration outcomes, never
+transcript text or stable IDs.
 
 The existing Capture Envelope model remains authoritative:
 
@@ -166,9 +176,10 @@ the 2 MiB request limit. ChatGPT can change its DOM without notice; semantic
 selectors reduce but do not eliminate that fragility.
 
 Even a successful experimental result means only **reachable active branch
-collected**. It does not prove a provider-complete export. Stable-ID behavior
-and long-conversation virtualization still require the documented manual
-authenticated-browser validation.
+collected**. It does not prove a provider-complete export. The first authenticated
+test found a reproducible false conflict on a 30-message conversation; the
+transitive-edge correction still requires the documented authenticated-browser
+retest.
 
 If connection testing fails:
 

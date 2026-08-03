@@ -1,6 +1,8 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
 const test = require("node:test");
 
 const {
@@ -46,6 +48,17 @@ function fixture() {
     testConnection: () => testHandler(),
   };
 }
+
+test("popup contains a bounded scrollable unsaved transcript preview", () => {
+  const markup = fs.readFileSync(path.join(__dirname, "../popup.html"), "utf8");
+  const styles = fs.readFileSync(path.join(__dirname, "../styles.css"), "utf8");
+
+  assert.match(markup, /id="transcript-preview"/);
+  assert.match(markup, /id="preview-output"/);
+  assert.match(markup, /Unsaved transcript preview/);
+  assert.match(styles, /max-height:\s*260px/);
+  assert.match(styles, /overflow:\s*auto/);
+});
 
 test("does not capture before explicit remember action", async () => {
   const page = fixture();
@@ -166,6 +179,12 @@ test("experimental collection previews before receiver submission", async () => 
           payloadWithinLimit: true,
         },
         diagnostic: { uniqueMessageCount: 47 },
+        transcriptPreview: {
+          text: "# ChatGPT Conversation: Synthetic\n\n## User 1\n\nPreview me.\n",
+          truncated: false,
+          displayedBytes: 61,
+          totalBytes: 61,
+        },
       };
     },
     saveCollection: async () => {
@@ -193,6 +212,8 @@ test("experimental collection previews before receiver submission", async () => 
   assert.equal(saveCalls, 0);
   assert.equal(page.renders.at(-1).kind, "collection-preview");
   assert.match(page.renders.at(-1).message, /does not prove provider-export completeness/);
+  assert.match(page.renders.at(-1).transcriptPreview.text, /## User 1/);
+  assert.equal(page.renders.at(-1).diagnostic.uniqueMessageCount, 47);
   await page.save();
   assert.equal(saveCalls, 1);
   assert.equal(page.renders.at(-1).kind, "success");

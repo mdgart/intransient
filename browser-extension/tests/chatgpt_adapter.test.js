@@ -8,11 +8,16 @@ const test = require("node:test");
 const adapter = require("../lib/chatgpt_adapter.js");
 const registry = require("../lib/adapter_registry.js");
 const transport = require("../lib/transport.js");
+const reconciliation = require("../lib/window_reconciliation.js");
 const { parseFixture } = require("./dom_fixture.js");
 
 const FIXTURE = path.join(__dirname, "fixtures/chatgpt-conversation.html");
 const VARIED_FIXTURE = path.join(__dirname, "fixtures/chatgpt-varied-conversation.html");
 const COLLECTOR_FIXTURE = path.join(__dirname, "fixtures/chatgpt-collector-dom.html");
+const DUPLICATE_CONTAINER_FIXTURE = path.join(
+  __dirname,
+  "fixtures/chatgpt-duplicate-semantic-containers.html",
+);
 const URL = "https://chatgpt.com/c/12345678-abcd-4000-8000-123456789abc?model=gpt#latest";
 
 test("detects only supported ChatGPT conversation pages", () => {
@@ -130,6 +135,23 @@ test("extracts stable IDs from message containers and semantic ancestors", () =>
     "Attachment: requirements.pdf (PDF, visible metadata only)",
   );
   assert.doesNotMatch(JSON.stringify(window), /CANARY-NAVIGATION-SECRET|Download|Copy/);
+});
+
+test("collector reconciliation safely collapses exact duplicate semantic containers", () => {
+  const window = adapter.extractMessageWindow(parseFixture(DUPLICATE_CONTAINER_FIXTURE));
+  const result = reconciliation.reconcileWindows([window.messages]);
+
+  assert.equal(window.messages.length, 3);
+  assert.deepEqual(
+    window.messages.map((item) => item.stableId),
+    ["message-duplicate", "message-duplicate", "message-distinct"],
+  );
+  assert.deepEqual(
+    result.messages.map((item) => item.stableId),
+    ["message-duplicate", "message-distinct"],
+  );
+  assert.equal(result.categoryCounts["duplicate-semantic-container"], 1);
+  assert.equal(result.conflictCount, 0);
 });
 
 test("detects an actively streaming response", () => {

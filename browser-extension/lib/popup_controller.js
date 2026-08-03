@@ -32,6 +32,7 @@
         "This does not prove provider-export completeness.",
       collectionSummary: summary,
       diagnostic: result.diagnostic,
+      transcriptPreview: result.transcriptPreview || null,
       partial: !reliable,
       saveEnabled: result.requiresConfirmation && summary.total > 0 && summary.payloadWithinLimit,
     };
@@ -125,7 +126,7 @@
     }
 
     async function saveCollection() {
-      view.render({ kind: "saving", message: "Saving the reviewed collection snapshot…" });
+      view.render({ kind: "saving", message: "Saving the inspected collection snapshot…" });
       try {
         view.render(resultState(await client.saveCollection()));
         preview = null;

@@ -91,10 +91,13 @@ is defined by the canonical [Knowledge Lens](docs/KNOWLEDGE_LENS.md) decision.
 
 The current spike adds an explicitly activated **Collect reachable conversation
 (Experimental)** workflow for long or virtualized ChatGPT conversations. It
-previews stable-ID, boundary, gap, conflict, and role-count evidence before a
-separate save action. Synthetic tests do not establish provider completeness;
-the [manual completeness procedure](docs/CHATGPT_CAPTURE_COMPLETENESS_SPIKE.md#manual-authenticated-browser-procedure)
-remains required.
+shows stable-ID, boundary, gap, conflict, and role-count evidence plus a bounded,
+scrollable unsaved Markdown transcript preview before a separate save action.
+The reconciler treats repeated observations idempotently, removes only proven
+transitive ordering shortcuts before branch checks, and reports privacy-safe
+conflict categories. The corrected collector still requires the documented
+[authenticated-browser retest](docs/CHATGPT_CAPTURE_COMPLETENESS_SPIKE.md#manual-authenticated-browser-procedure);
+synthetic tests do not establish provider completeness.
 
 Install the checkout and initialize a workspace:
 

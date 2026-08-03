@@ -1,0 +1,28 @@
+{
+  "messageCount": 30,
+  "uniqueWindows": [
+    { "start": 1, "end": 4, "omit": [] },
+    { "start": 3, "end": 6, "omit": [] },
+    { "start": 5, "end": 8, "omit": [] },
+    { "start": 7, "end": 10, "omit": [] },
+    { "start": 9, "end": 12, "omit": [] },
+    { "start": 11, "end": 14, "omit": [] },
+    { "start": 13, "end": 16, "omit": [] },
+    { "start": 15, "end": 18, "omit": [] },
+    { "start": 17, "end": 20, "omit": [] },
+    { "start": 19, "end": 22, "omit": [] },
+    { "start": 21, "end": 24, "omit": [] },
+    { "start": 23, "end": 26, "omit": [] },
+    { "start": 25, "end": 28, "omit": [] },
+    { "start": 27, "end": 30, "omit": [] },
+    { "start": 1, "end": 3, "omit": [2] },
+    { "start": 2, "end": 4, "omit": [3] },
+    { "start": 3, "end": 5, "omit": [4] },
+    { "start": 4, "end": 6, "omit": [5] },
+    { "start": 5, "end": 7, "omit": [6] },
+    { "start": 6, "end": 8, "omit": [7] },
+    { "start": 7, "end": 9, "omit": [8] },
+    { "start": 7, "end": 10, "omit": [8, 9] }
+  ],
+  "duplicateWindowIndexes": [0, 2, 4, 6, 8, 10, 12, 14, 15, 16, 20, 21]
+}
