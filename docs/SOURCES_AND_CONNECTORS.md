@@ -11,8 +11,9 @@ Project knowledge belongs to the project and its users, not to the AI provider
 that happened to create it.
 
 This document defines the intended ingestion and access model. The minimal
-capture submission contract is now implemented, but provider-specific connector
-work still requires its own explicit scope and authorization.
+capture submission contract and an explicitly activated ChatGPT Chromium
+technical preview are implemented. Other provider-specific connector work still
+requires its own explicit scope and authorization.
 
 The implemented minimal source metadata and adapter submission boundary are
 defined in [Provider-neutral capture foundation](CAPTURE_FOUNDATION.md). That
@@ -275,9 +276,15 @@ The intended sequence is:
 Each step must earn the next. Connector breadth and UI polish must not hide a
 distiller that produces unreliable knowledge.
 
+The browser preview architecture, security boundary, setup, and honest capture
+limitations are documented in [Browser capture](BROWSER_CAPTURE.md).
+
+Skills and agents are planned to connect to governed
+[Knowledge Lenses](KNOWLEDGE_LENS.md), not copied documents or unreviewed
+browser captures.
+
 ## Open decisions
 
-- Which AI integration is first after the distillation spike
 - Whether MCP, HTTP, or a local SDK is the primary first boundary
 - Raw-source retention defaults
 - Encryption and key ownership

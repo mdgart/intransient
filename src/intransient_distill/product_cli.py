@@ -29,6 +29,7 @@ from .mvp import (
     show_review,
     show_source,
 )
+from .receiver import DEFAULT_RECEIVER_PORT, ReceiverError, start_receiver
 from .validation import ValidationError
 
 
@@ -63,6 +64,15 @@ def _parser() -> argparse.ArgumentParser:
         help="original filename for stdin content (default: stdin.md)",
     )
     _workspace_argument(ingest_parser)
+
+    receiver = commands.add_parser("receiver").add_subparsers(dest="action", required=True)
+    receiver_start = receiver.add_parser("start")
+    receiver_start.add_argument("--workspace", type=Path)
+    receiver_start.add_argument("--port", type=int, default=DEFAULT_RECEIVER_PORT)
+    receiver_start.add_argument(
+        "--pairing-token",
+        help="temporary explicit token; otherwise a strong token is generated or reused",
+    )
 
     propose_parser = commands.add_parser("propose")
     propose_parser.add_argument("source_id")
@@ -148,6 +158,9 @@ def main(argv: list[str] | None = None, stdin: BinaryIO | None = None) -> int:
             _print(initialize(args.path, args.name))
             return 0
         root = resolve_workspace(args.workspace)
+        if args.command == "receiver":
+            start_receiver(root, args.port, args.pairing_token)
+            return 0
         if args.command == "ingest":
             original_name = args.original_name or (
                 "stdin.md" if str(args.file) == "-" else args.file.name
@@ -227,7 +240,14 @@ def main(argv: list[str] | None = None, stdin: BinaryIO | None = None) -> int:
         else:
             value = related(root, args.node_id)
         _print(value, args.as_json)
-    except (OSError, RuntimeError, WorkspaceError, ValidationError, yaml.YAMLError) as exc:
+    except (
+        OSError,
+        ReceiverError,
+        RuntimeError,
+        WorkspaceError,
+        ValidationError,
+        yaml.YAMLError,
+    ) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     return 0

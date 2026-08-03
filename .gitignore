@@ -4,6 +4,8 @@ __pycache__/
 .ruff_cache/
 *.py[cod]
 .env
+.DS_Store
+node_modules/
 eval/runs/
 eval/private/
 eval/indexes/

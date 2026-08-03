@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "Intransient Browser Capture (Technical Preview)",
+  "version": "0.1.0",
+  "description": "Explicitly remember the visible ChatGPT conversation in a local Intransient workspace.",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "host_permissions": ["http://127.0.0.1/*"],
+  "background": {
+    "service_worker": "service_worker.js"
+  },
+  "action": {
+    "default_title": "Remember with Intransient",
+    "default_popup": "popup.html"
+  },
+  "options_page": "options.html",
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'"
+  }
+}

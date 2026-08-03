@@ -18,11 +18,14 @@ knowledge/
 .cache/
   index.sqlite
   provider-responses/
+  receiver.json
 ```
 
 `.cache/` is disposable. All other directories contain canonical source,
 proposal, review, or confirmed-knowledge records. The workspace `.gitignore`
 ignores `.cache/` and provider raw-response filenames, but not canonical data.
+`receiver.json` is noncanonical pairing state, must remain ignored, and uses
+owner-only permissions where the operating system supports them.
 
 ## Workspace manifest
 

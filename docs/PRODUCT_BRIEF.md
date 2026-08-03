@@ -231,6 +231,9 @@ The differentiating behavior is:
    clients.
 10. Preserve capture mode and source permissions as provenance.
 11. Do not commit raw private conversations or imported documents by default.
+12. A Knowledge Lens is a living, governed sub-network of Intransient knowledge
+    that can be connected to a skill or agent; this term supersedes Knowledge
+    View and Memory Lens. See [Knowledge Lens](KNOWLEDGE_LENS.md).
 
 ## Not yet decided
 

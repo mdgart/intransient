@@ -19,6 +19,13 @@ entirely from those files. The MVP does not include a web UI, hosted service,
 connector framework, MCP server, graph visualization, authentication, automatic
 watcher, autonomous capture, or multi-user database.
 
+The browser-capture technical preview adds an explicitly user-triggered source
+entry path without changing the knowledge lifecycle:
+
+```text
+Chromium popup → loopback receiver → CaptureRequest → WorkspaceCaptureService
+```
+
 ## Components
 
 - `intransient` is the product CLI and human-review interface.
@@ -33,6 +40,10 @@ watcher, autonomous capture, or multi-user database.
 - `.cache/index.sqlite` and `.cache/provider-responses/` are derived or debug
   data and may be deleted.
 - `intransient-distill` remains available as the evaluation harness.
+- `intransient receiver start` is a loopback-only, pairing-token-protected HTTP
+  adapter into `WorkspaceCaptureService`.
+- `browser-extension/` is a no-build Manifest V3 technical preview with one
+  ChatGPT adapter. It creates source captures only.
 
 Live proposal generation reuses `distillation-v2`, schema v1, canonical
 document locators, the existing provider protocol, and fail-closed validation.
@@ -80,6 +91,8 @@ the trust boundary.
 - Workspaces are single-user and local; permissions and concurrent editing are
   not implemented.
 - There is no background capture, synchronization, or connector lifecycle.
+- Browser capture is developer-installed, explicitly activated, and limited to
+  the currently visible ChatGPT conversation DOM.
 - There is no provenance-amendment or mutable metadata-merge operation.
 - Stable confirmed IDs are human-controlled but workspace-local.
 - The CLI does not merge proposals automatically or infer missing supersession
