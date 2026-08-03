@@ -7,7 +7,7 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   "use strict";
 
-  const ADAPTER_VERSION = "chatgpt-dom-v2-experimental";
+  const ADAPTER_VERSION = "chatgpt-dom-v3-experimental";
   const MESSAGE_SELECTOR = "[data-message-author-role]";
   const CONTENT_SELECTORS = [
     "[data-message-content]",
@@ -25,6 +25,105 @@
     "SVG",
     "TEXTAREA",
   ]);
+  const STRUCTURE_CATEGORY_NAMES = Object.freeze([
+    "semantic-containers-observed",
+    "stable-message-owners-observed",
+    "nested-semantic-containers-observed",
+    "hidden-semantic-containers-ignored",
+    "accessibility-semantic-containers-ignored",
+    "inactive-branch-semantic-containers-ignored",
+    "duplicate-semantic-representations-collapsed",
+    "content-root-candidates-observed",
+    "nested-content-roots-ignored",
+    "hidden-content-roots-ignored",
+    "accessibility-content-roots-ignored",
+    "inactive-branch-content-roots-ignored",
+    "lower-priority-content-roots-ignored",
+    "duplicate-content-roots-collapsed",
+    "ambiguous-visible-content-roots",
+    "stable-owner-role-conflicts",
+    "stable-owner-content-conflicts",
+  ]);
+
+  function structureDiagnostics() {
+    return {
+      categoryCounts: Object.fromEntries(STRUCTURE_CATEGORY_NAMES.map((name) => [name, 0])),
+      conflictCount: 0,
+    };
+  }
+
+  function observeStructure(diagnostics, category, count = 1) {
+    diagnostics.categoryCounts[category] += count;
+  }
+
+  function conflictStructure(diagnostics, category) {
+    diagnostics.categoryCounts[category] += 1;
+    diagnostics.conflictCount += 1;
+  }
+
+  function classTokens(node) {
+    return String(node?.getAttribute?.("class") || "")
+      .split(/\s+/)
+      .filter(Boolean);
+  }
+
+  function exclusionCategory(node, boundary = null, includeComputedStyle = false) {
+    let current = node;
+    while (current) {
+      if (
+        current.getAttribute?.("hidden") !== null ||
+        current.getAttribute?.("aria-hidden") === "true" ||
+        current.getAttribute?.("inert") !== null ||
+        current.hidden === true
+      ) {
+        return "hidden";
+      }
+      const testId = String(current.getAttribute?.("data-testid") || "");
+      const accessibilityOnly =
+        current.getAttribute?.("data-a11y-only") !== null ||
+        classTokens(current).some((token) =>
+          ["sr-only", "screen-reader-only", "visually-hidden", "a11y-only"].includes(token),
+        ) ||
+        /(?:screen-reader|sr-only|visually-hidden|a11y-only)/i.test(testId);
+      if (accessibilityOnly) return "accessibility";
+      if (
+        current.getAttribute?.("data-branch-active") === "false" ||
+        current.getAttribute?.("data-message-active") === "false" ||
+        current.getAttribute?.("data-branch-state") === "inactive"
+      ) {
+        return "inactive-branch";
+      }
+      const style = includeComputedStyle ? globalThis.getComputedStyle?.(current) : null;
+      if (
+        style &&
+        (style.display === "none" ||
+          style.visibility === "hidden" ||
+          style.contentVisibility === "hidden")
+      ) {
+        return "hidden";
+      }
+      if (current === boundary) break;
+      current = current.parentElement;
+    }
+    return null;
+  }
+
+  function explicitlyActive(node, boundary) {
+    let current = node;
+    while (current) {
+      if (
+        current.getAttribute?.("data-branch-active") === "true" ||
+        current.getAttribute?.("data-message-active") === "true" ||
+        current.getAttribute?.("data-branch-state") === "active" ||
+        current.getAttribute?.("aria-current") === "true"
+      ) {
+        return true;
+      }
+      if (current === boundary) break;
+      current = current.parentElement;
+    }
+    return false;
+  }
 
   function conversationId(urlValue) {
     let url;
@@ -88,7 +187,7 @@
     if (!node) return "";
     if (node.nodeType === 3) return cleanText(node.textContent || "");
     const tag = node.tagName || "";
-    if (SKIPPED_TAGS.has(tag)) return "";
+    if (SKIPPED_TAGS.has(tag) || exclusionCategory(node)) return "";
     if (tag === "BR") return "\n";
     if (tag === "CODE") return `\`${cleanText(node.textContent || "").trim()}\``;
     return Array.from(node.childNodes || []).map(inline).join("");
@@ -101,6 +200,7 @@
     const testId = node.getAttribute?.("data-testid") || "";
     if (
       SKIPPED_TAGS.has(tag) ||
+      exclusionCategory(node) ||
       node.getAttribute?.("data-code-language") !== null ||
       /copy/i.test(testId)
     ) {
@@ -133,7 +233,7 @@
   function block(node) {
     if (!node || node.nodeType === 3) return inline(node).trim();
     const tag = node.tagName || "";
-    if (SKIPPED_TAGS.has(tag)) return "";
+    if (SKIPPED_TAGS.has(tag) || exclusionCategory(node)) return "";
     if (tag === "PRE") {
       return fencedCode(node);
     }
@@ -170,15 +270,89 @@
     return inline(node).trim();
   }
 
-  function messageMarkdown(message) {
-    for (const selector of CONTENT_SELECTORS) {
-      const values = Array.from(message.querySelectorAll(selector))
-        .map(block)
-        .map((value) => value.replace(/\n{3,}/g, "\n\n").trim())
-        .filter(Boolean);
-      if (values.length > 0) return values.join("\n\n");
+  function normalizeMarkdown(value) {
+    return String(value || "")
+      .replace(/\r\n?/g, "\n")
+      .replace(/[ \t]+$/gm, "")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+  }
+
+  function contentRootRepresentations(message, diagnostics) {
+    const candidateByNode = new Map();
+    CONTENT_SELECTORS.forEach((selector, priority) => {
+      for (const node of message.querySelectorAll(selector)) {
+        if (node.closest?.(MESSAGE_SELECTOR) !== message) continue;
+        const existing = candidateByNode.get(node);
+        if (!existing || priority < existing.priority) candidateByNode.set(node, { node, priority });
+      }
+    });
+    observeStructure(diagnostics, "content-root-candidates-observed", candidateByNode.size);
+
+    const eligible = [];
+    for (const candidate of candidateByNode.values()) {
+      const excluded = exclusionCategory(candidate.node, message, true);
+      if (excluded) {
+        observeStructure(diagnostics, `${excluded}-content-roots-ignored`);
+        continue;
+      }
+      const markdown = normalizeMarkdown(block(candidate.node));
+      if (markdown) eligible.push({ ...candidate, markdown });
     }
-    return block(message).replace(/\n{3,}/g, "\n\n").trim();
+
+    const outermost = eligible.filter((candidate) => {
+      const ancestor = eligible.find(
+        (other) => other !== candidate && other.node.contains?.(candidate.node),
+      );
+      if (!ancestor) return true;
+      observeStructure(diagnostics, "nested-content-roots-ignored");
+      return false;
+    });
+    if (outermost.length === 0) {
+      if (message.querySelector(MESSAGE_SELECTOR)) return [];
+      const fallback = normalizeMarkdown(block(message));
+      return fallback ? [fallback] : [];
+    }
+
+    let preferred = outermost;
+    const active = preferred.filter((candidate) => explicitlyActive(candidate.node, message));
+    if (active.length > 0) {
+      observeStructure(
+        diagnostics,
+        "inactive-branch-content-roots-ignored",
+        preferred.length - active.length,
+      );
+      preferred = active;
+    }
+    const bestPriority = Math.min(...preferred.map((candidate) => candidate.priority));
+    const prioritized = preferred.filter((candidate) => candidate.priority === bestPriority);
+    observeStructure(
+      diagnostics,
+      "lower-priority-content-roots-ignored",
+      preferred.length - prioritized.length,
+    );
+    preferred = prioritized;
+
+    const unique = [];
+    const seenMarkdown = new Set();
+    for (const candidate of preferred) {
+      if (seenMarkdown.has(candidate.markdown)) {
+        observeStructure(diagnostics, "duplicate-content-roots-collapsed");
+        continue;
+      }
+      seenMarkdown.add(candidate.markdown);
+      unique.push(candidate.markdown);
+    }
+    if (unique.length > 1) conflictStructure(diagnostics, "ambiguous-visible-content-roots");
+    return unique;
+  }
+
+  function messageRepresentations(message, diagnostics) {
+    return contentRootRepresentations(message, diagnostics);
+  }
+
+  function messageMarkdown(message) {
+    return messageRepresentations(message, structureDiagnostics())[0] || "";
   }
 
   function extractMessages(documentValue) {
@@ -190,8 +364,12 @@
       .map(({ role, markdown }) => ({ role, markdown }));
   }
 
+  function stableMessageOwner(message) {
+    return message.closest?.("[data-message-id]") || message;
+  }
+
   function stableMessageId(message) {
-    const owner = message.closest?.("[data-message-id]") || message;
+    const owner = stableMessageOwner(message);
     const explicit = owner.getAttribute?.("data-message-id");
     if (explicit && /^[A-Za-z0-9._:-]{6,256}$/.test(explicit)) return explicit;
     const elementId = owner.getAttribute?.("id") || message.getAttribute?.("id");
@@ -199,19 +377,67 @@
   }
 
   function extractMessageWindow(documentValue) {
-    const messages = Array.from(documentValue.querySelectorAll(MESSAGE_SELECTOR))
-      .map((message) => {
-        const sourceRole = message.getAttribute("data-message-author-role");
-        return {
-          stableId: stableMessageId(message),
-          role:
-            sourceRole === "user" || sourceRole === "assistant" ? sourceRole : "other",
-          markdown: messageMarkdown(message),
-        };
-      })
-      .filter((message) => message.markdown);
+    const diagnostics = structureDiagnostics();
+    const semanticContainers = Array.from(documentValue.querySelectorAll(MESSAGE_SELECTOR));
+    observeStructure(diagnostics, "semantic-containers-observed", semanticContainers.length);
+    const representations = [];
+    const ownerKeys = new Set();
+    semanticContainers.forEach((message, semanticPosition) => {
+      const excluded = exclusionCategory(message, null, true);
+      if (excluded) {
+        observeStructure(diagnostics, `${excluded}-semantic-containers-ignored`);
+        return;
+      }
+      const stableId = stableMessageId(message);
+      const owner = stableMessageOwner(message);
+      ownerKeys.add(stableId ? `stable:${stableId}` : `unstable:${semanticPosition}`);
+      const parentSemantic = message.parentElement?.closest?.(MESSAGE_SELECTOR);
+      if (parentSemantic && stableMessageOwner(parentSemantic) === owner) {
+        observeStructure(diagnostics, "nested-semantic-containers-observed");
+      }
+      const sourceRole = message.getAttribute("data-message-author-role");
+      const role = sourceRole === "user" || sourceRole === "assistant" ? sourceRole : "other";
+      for (const markdown of messageRepresentations(message, diagnostics)) {
+        representations.push({ stableId, role, markdown, semanticPosition });
+      }
+    });
+    observeStructure(diagnostics, "stable-message-owners-observed", ownerKeys.size);
+
+    const grouped = new Map();
+    for (const representation of representations) {
+      const key = representation.stableId
+        ? `stable:${representation.stableId}`
+        : `unstable:${representation.semanticPosition}`;
+      if (!grouped.has(key)) grouped.set(key, []);
+      grouped.get(key).push(representation);
+    }
+
+    const messages = [];
+    for (const group of grouped.values()) {
+      const unique = [];
+      const signatures = new Set();
+      for (const representation of group) {
+        const signature = `${representation.role}\u0000${representation.markdown}`;
+        if (signatures.has(signature)) {
+          observeStructure(diagnostics, "duplicate-semantic-representations-collapsed");
+          continue;
+        }
+        signatures.add(signature);
+        unique.push(representation);
+      }
+      if (new Set(unique.map((item) => item.role)).size > 1) {
+        conflictStructure(diagnostics, "stable-owner-role-conflicts");
+      }
+      if (new Set(unique.map((item) => item.markdown)).size > 1) {
+        conflictStructure(diagnostics, "stable-owner-content-conflicts");
+      }
+      messages.push(
+        ...unique.map(({ stableId, role, markdown }) => ({ stableId, role, markdown })),
+      );
+    }
     return {
       messages,
+      structureDiagnostics: diagnostics,
       streaming: Boolean(
         documentValue.querySelector('[data-testid="stop-button"]') ||
           documentValue.querySelector('[data-is-streaming="true"]'),
@@ -300,11 +526,14 @@
     extractMessages,
     findScrollContainer,
     messageMarkdown,
+    normalizeMarkdown,
     sanitizeFilename,
     sanitizeLocator,
     title,
     transcript,
     transcriptFromMessages,
     stableMessageId,
+    stableMessageOwner,
+    STRUCTURE_CATEGORY_NAMES,
   };
 });

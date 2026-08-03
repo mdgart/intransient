@@ -95,8 +95,11 @@ shows stable-ID, boundary, gap, conflict, and role-count evidence plus a bounded
 scrollable unsaved Markdown transcript preview before a separate save action.
 The reconciler treats repeated observations idempotently, removes only proven
 transitive ordering shortcuts before branch checks, and reports privacy-safe
-conflict categories. The corrected collector still requires the documented
-[authenticated-browser retest](docs/CHATGPT_CAPTURE_COMPLETENESS_SPIKE.md#manual-authenticated-browser-procedure);
+conflict categories. Its structural correction passed a 32-message live retest,
+which exposed a separate duplicate-content defect. The adapter now enforces
+stable-message ownership and one authoritative visible content root instead of
+concatenating nested, hidden, accessibility-only, or inactive alternatives. The
+DOM correction still requires the documented [authenticated-browser retest](docs/CHATGPT_CAPTURE_COMPLETENESS_SPIKE.md#manual-authenticated-browser-procedure);
 synthetic tests do not establish provider completeness.
 
 Install the checkout and initialize a workspace:

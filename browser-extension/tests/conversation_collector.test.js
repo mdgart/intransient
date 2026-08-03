@@ -55,6 +55,7 @@ function virtualEnvironment(source, options = {}) {
       if (options.failSnapshot && state.waits > 0) throw new Error("synthetic snapshot failure");
       return {
         messages: state.source.slice(state.position, state.position + state.windowSize),
+        structureDiagnostics: options.structureDiagnostics,
         streaming: Boolean(options.streaming),
       };
     },
@@ -123,6 +124,21 @@ test("active streaming stops collection at an unknown boundary", async () => {
 
   assert.equal(result.stopReason, "streaming-response");
   assert.equal(result.coverage.completenessStatus, "unknown");
+});
+
+test("DOM structure ambiguity downgrades an otherwise connected result", async () => {
+  const { environment } = virtualEnvironment(messages(4), {
+    structureDiagnostics: {
+      categoryCounts: { "ambiguous-visible-content-roots": 1 },
+      conflictCount: 1,
+    },
+  });
+  const result = await collector.collectReachable(environment);
+
+  assert.equal(result.reconciliation.conflictCount, 0);
+  assert.equal(result.stopReason, "dom-structure-conflict");
+  assert.equal(result.coverage.completenessStatus, "partial");
+  assert.equal(result.domStructureConflictCount > 0, true);
 });
 
 test("new messages arriving during a bottom-origin collection are detected", async () => {
@@ -219,7 +235,15 @@ test("privacy diagnostics exclude content, IDs, titles, URLs, tokens, paths, and
       markdown: "CANARY-TRANSCRIPT-SECRET",
     },
   ];
-  const { environment } = virtualEnvironment(canary);
+  const { environment } = virtualEnvironment(canary, {
+    structureDiagnostics: {
+      categoryCounts: {
+        "semantic-containers-observed": 1,
+        "message-private-canary-id": 999,
+      },
+      conflictCount: 0,
+    },
+  });
   const result = await collector.collectReachable(environment);
   const diagnostic = collector.diagnostic(result, "adapter-test", result.limits);
   const serialized = JSON.stringify(diagnostic);
@@ -245,6 +269,7 @@ test("privacy diagnostics exclude content, IDs, titles, URLs, tokens, paths, and
     true,
   );
   assert.equal(typeof diagnostic.scrollRestorationStatus, "string");
+  assert.equal(diagnostic.domStructureCategoryCounts["semantic-containers-observed"] > 0, true);
 });
 
 test("bounded transcript preview is local content outside privacy-safe diagnostics", () => {

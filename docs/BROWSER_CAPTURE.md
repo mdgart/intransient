@@ -127,8 +127,14 @@ does not invent workspace/project metadata.
 The ChatGPT adapter locates semantically marked user and assistant message
 containers, processes them in exact DOM order without assuming role
 alternation, and serializes visible paragraphs, lists, block quotes, headings,
-inline code, and fenced code blocks. It checks structurally varied content
-containers instead of dropping a turn when an earlier candidate is empty. Code
+inline code, and fenced code blocks. Each content root belongs only to its
+nearest semantic message. The adapter selects one authoritative visible active
+root, removes nested root candidates, and ignores hidden, accessibility-only,
+or explicitly inactive branch representations. Exact duplicates collapse only
+inside one stable message owner; distinct stable IDs remain distinct even when
+their text matches. Conflicting visible roots under one stable ID remain
+mutation evidence. It never deduplicates paragraphs inside the authoritative
+root, so intentional repeated prose remains. Code
 language labels become Markdown fence identifiers; visible labels, copy
 buttons, and other code-block controls are excluded from code bodies. The
 adapter also excludes navigation, menus, buttons, feedback controls, and
@@ -150,8 +156,8 @@ and clearly marks truncation. Partial or unknown results require an explicit
 Scroll restoration uses the same visible stable message and its relative offset
 when available, with a 32-pixel tolerance for browser layout drift. A changed
 message or boundary position remains a failure. Diagnostics report only
-aggregate reconciliation categories and categorical restoration outcomes, never
-transcript text or stable IDs.
+aggregate reconciliation and DOM-ownership categories plus categorical
+restoration outcomes, never transcript text or stable IDs.
 
 The existing Capture Envelope model remains authoritative:
 
@@ -176,10 +182,11 @@ the 2 MiB request limit. ChatGPT can change its DOM without notice; semantic
 selectors reduce but do not eliminate that fragility.
 
 Even a successful experimental result means only **reachable active branch
-collected**. It does not prove a provider-complete export. The first authenticated
-test found a reproducible false conflict on a 30-message conversation; the
-transitive-edge correction still requires the documented authenticated-browser
-retest.
+collected**. It does not prove a provider-complete export. The transitive-edge
+correction passed an authenticated 32-message retest, but transcript inspection
+then exposed duplicated assistant content caused by the old multi-root
+concatenation boundary. The DOM-ownership correction still requires the
+documented authenticated-browser retest.
 
 If connection testing fails:
 

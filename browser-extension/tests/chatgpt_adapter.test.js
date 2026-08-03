@@ -6,6 +6,7 @@ const path = require("node:path");
 const test = require("node:test");
 
 const adapter = require("../lib/chatgpt_adapter.js");
+const collector = require("../lib/conversation_collector.js");
 const registry = require("../lib/adapter_registry.js");
 const transport = require("../lib/transport.js");
 const reconciliation = require("../lib/window_reconciliation.js");
@@ -17,6 +18,11 @@ const COLLECTOR_FIXTURE = path.join(__dirname, "fixtures/chatgpt-collector-dom.h
 const DUPLICATE_CONTAINER_FIXTURE = path.join(
   __dirname,
   "fixtures/chatgpt-duplicate-semantic-containers.html",
+);
+const DOM_OWNERSHIP_FIXTURE = path.join(__dirname, "fixtures/chatgpt-dom-ownership.html");
+const THIRTY_TWO_MESSAGE_FIXTURE = path.join(
+  __dirname,
+  "fixtures/chatgpt-32-message-ending.html",
 );
 const URL = "https://chatgpt.com/c/12345678-abcd-4000-8000-123456789abc?model=gpt#latest";
 
@@ -141,17 +147,173 @@ test("collector reconciliation safely collapses exact duplicate semantic contain
   const window = adapter.extractMessageWindow(parseFixture(DUPLICATE_CONTAINER_FIXTURE));
   const result = reconciliation.reconcileWindows([window.messages]);
 
-  assert.equal(window.messages.length, 3);
-  assert.deepEqual(
-    window.messages.map((item) => item.stableId),
-    ["message-duplicate", "message-duplicate", "message-distinct"],
-  );
+  assert.equal(window.messages.length, 2);
   assert.deepEqual(
     result.messages.map((item) => item.stableId),
     ["message-duplicate", "message-distinct"],
   );
-  assert.equal(result.categoryCounts["duplicate-semantic-container"], 1);
+  assert.equal(
+    window.structureDiagnostics.categoryCounts[
+      "duplicate-semantic-representations-collapsed"
+    ],
+    1,
+  );
   assert.equal(result.conflictCount, 0);
+});
+
+test("DOM ownership selects one visible authoritative representation", () => {
+  const window = adapter.extractMessageWindow(parseFixture(DOM_OWNERSHIP_FIXTURE));
+  const byId = new Map(window.messages.map((message) => [message.stableId, message]));
+
+  assert.equal(byId.get("message-nested").markdown, "Nested semantic response.");
+  assert.equal(byId.get("message-parent-child").markdown, "Email: synthetic@example.test");
+  assert.equal(
+    byId.get("message-parent-child").markdown.match(/synthetic@example\.test/g).length,
+    1,
+  );
+  assert.equal(byId.get("message-root-duplicate").markdown, "One duplicate-root response.");
+  assert.equal(byId.get("message-hidden").markdown, "Visible response.");
+  assert.equal(byId.get("message-accessibility").markdown, "Visible accessible response.");
+  assert.equal(byId.get("message-branch").markdown, "Active branch response.");
+  assert.equal(
+    window.structureDiagnostics.categoryCounts["nested-semantic-containers-observed"],
+    1,
+  );
+  assert.equal(window.structureDiagnostics.categoryCounts["nested-content-roots-ignored"], 1);
+  assert.equal(
+    window.structureDiagnostics.categoryCounts["duplicate-content-roots-collapsed"],
+    1,
+  );
+  assert.equal(window.structureDiagnostics.categoryCounts["hidden-content-roots-ignored"], 1);
+  assert.equal(
+    window.structureDiagnostics.categoryCounts["hidden-semantic-containers-ignored"],
+    1,
+  );
+  assert.equal(
+    window.structureDiagnostics.categoryCounts["accessibility-content-roots-ignored"],
+    1,
+  );
+  assert.equal(
+    window.structureDiagnostics.categoryCounts[
+      "accessibility-semantic-containers-ignored"
+    ],
+    1,
+  );
+  assert.equal(
+    window.structureDiagnostics.categoryCounts["inactive-branch-content-roots-ignored"],
+    1,
+  );
+  assert.doesNotMatch(
+    window.messages.map((message) => message.markdown).join("\n"),
+    /Hidden duplicate|Hidden semantic|Accessibility duplicate|Accessibility semantic|Inactive branch/,
+  );
+});
+
+test("conflicting visible content roots remain explicit mutation evidence", async () => {
+  const window = adapter.extractMessageWindow(parseFixture(DOM_OWNERSHIP_FIXTURE));
+  const conflictRepresentations = window.messages.filter(
+    (message) => message.stableId === "message-conflict",
+  );
+
+  assert.equal(conflictRepresentations.length, 2);
+  assert.equal(
+    window.structureDiagnostics.categoryCounts["ambiguous-visible-content-roots"],
+    1,
+  );
+  assert.equal(
+    window.structureDiagnostics.categoryCounts["stable-owner-content-conflicts"],
+    1,
+  );
+
+  const environment = {
+    attached: () => true,
+    atTop: () => true,
+    atBottom: () => true,
+    cancelled: () => false,
+    now: () => 0,
+    position: () => 0,
+    restorationState: () => ({
+      anchorKey: "synthetic-anchor-not-diagnostic",
+      anchorOffset: 0,
+      atTop: true,
+      atBottom: true,
+      scrollTop: 0,
+    }),
+    restore: () => undefined,
+    scroll: () => undefined,
+    snapshot: () => window,
+    wait: async () => undefined,
+  };
+  const result = await collector.collectReachable(environment, { restorationSettleMs: 0 });
+  const diagnostic = collector.diagnostic(result, adapter.ADAPTER_VERSION, result.limits);
+  const serialized = JSON.stringify(diagnostic);
+
+  assert.equal(result.stopReason, "structural-conflict");
+  assert.equal(result.coverage.completenessStatus, "partial");
+  assert.equal(result.domStructureConflictCount > 0, true);
+  assert.equal(diagnostic.domStructureCategoryCounts["ambiguous-visible-content-roots"] > 0, true);
+  for (const forbidden of [
+    "Visible branch alpha",
+    "Visible branch beta",
+    "message-conflict",
+    "synthetic-anchor-not-diagnostic",
+  ]) {
+    assert.equal(serialized.includes(forbidden), false);
+  }
+});
+
+test("observed ending produces exactly sixteen user and assistant messages", () => {
+  const document = parseFixture(THIRTY_TWO_MESSAGE_FIXTURE);
+  const window = adapter.extractMessageWindow(document);
+  const reconciled = reconciliation.reconcileWindows([window.messages]);
+  const transcript = adapter.transcriptFromMessages(adapter.title(document), reconciled.messages);
+  const userOrdinals = Array.from(transcript.matchAll(/^## User (\d+)$/gm), (match) =>
+    Number(match[1]),
+  );
+  const assistantOrdinals = Array.from(
+    transcript.matchAll(/^## Assistant (\d+)$/gm),
+    (match) => Number(match[1]),
+  );
+
+  assert.equal(window.messages.length, 32);
+  assert.equal(reconciled.messages.length, 32);
+  assert.deepEqual(reconciled.roleCounts, { user: 16, assistant: 16, other: 0 });
+  assert.equal(reconciled.conflictCount, 0);
+  assert.deepEqual(userOrdinals, Array.from({ length: 16 }, (_, index) => index + 1));
+  assert.deepEqual(assistantOrdinals, Array.from({ length: 16 }, (_, index) => index + 1));
+  assert.equal((transcript.match(/Assistant turn 15\./g) || []).length, 1);
+  assert.match(
+    transcript,
+    /## User 15[\s\S]+## Assistant 15[\s\S]+## User 16[\s\S]+## Assistant 16/,
+  );
+  assert.equal(
+    window.structureDiagnostics.categoryCounts[
+      "duplicate-semantic-representations-collapsed"
+    ],
+    1,
+  );
+});
+
+test("intentional repeated paragraphs inside one authoritative root are preserved", () => {
+  const window = adapter.extractMessageWindow(parseFixture(THIRTY_TWO_MESSAGE_FIXTURE));
+  const assistant16 = window.messages.find(
+    (message) => message.stableId === "assistant-000016",
+  );
+
+  assert.equal(
+    assistant16.markdown,
+    "Intentionally repeated paragraph.\n\nIntentionally repeated paragraph.",
+  );
+});
+
+test("distinct stable IDs with identical DOM-owned text remain distinct", () => {
+  const window = adapter.extractMessageWindow(parseFixture(DOM_OWNERSHIP_FIXTURE));
+  const identical = window.messages.filter((message) =>
+    ["message-identical-one", "message-identical-two"].includes(message.stableId),
+  );
+
+  assert.equal(identical.length, 2);
+  assert.equal(identical[0].markdown, identical[1].markdown);
 });
 
 test("detects an actively streaming response", () => {

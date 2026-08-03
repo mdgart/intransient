@@ -1,0 +1,56 @@
+<!doctype html>
+<html>
+  <head><title>Synthetic DOM ownership fixture | ChatGPT</title></head>
+  <body>
+    <main>
+      <section data-message-id="message-nested">
+        <article data-message-author-role="assistant">
+          <div data-message-author-role="assistant">
+            <div class="markdown"><p>Nested semantic response.</p></div>
+          </div>
+        </article>
+      </section>
+      <article data-message-id="message-parent-child" data-message-author-role="assistant">
+        <div class="markdown">
+          <div class="markdown"><p>Email: synthetic@example.test</p></div>
+        </div>
+      </article>
+      <article data-message-id="message-root-duplicate" data-message-author-role="assistant">
+        <div class="markdown"><p>One duplicate-root response.</p></div>
+        <div class="markdown"><p>One duplicate-root response.</p></div>
+      </article>
+      <article data-message-id="message-hidden" data-message-author-role="assistant">
+        <div class="markdown"><p>Visible response.</p></div>
+        <div class="markdown" hidden><p>Hidden duplicate response.</p></div>
+      </article>
+      <article data-message-id="message-hidden" data-message-author-role="assistant" hidden>
+        <div class="markdown"><p>Hidden semantic duplicate response.</p></div>
+      </article>
+      <article data-message-id="message-accessibility" data-message-author-role="assistant">
+        <div class="markdown"><p>Visible accessible response.</p></div>
+        <div class="markdown sr-only"><p>Accessibility duplicate response.</p></div>
+      </article>
+      <article
+        data-message-id="message-accessibility"
+        data-message-author-role="assistant"
+        class="sr-only"
+      >
+        <div class="markdown"><p>Accessibility semantic duplicate response.</p></div>
+      </article>
+      <article data-message-id="message-branch" data-message-author-role="assistant">
+        <div class="markdown" data-branch-active="false"><p>Inactive branch response.</p></div>
+        <div class="markdown" data-branch-active="true"><p>Active branch response.</p></div>
+      </article>
+      <article data-message-id="message-conflict" data-message-author-role="assistant">
+        <div class="markdown"><p>Visible branch alpha.</p></div>
+        <div class="markdown"><p>Visible branch beta.</p></div>
+      </article>
+      <article data-message-id="message-identical-one" data-message-author-role="user">
+        <div data-message-content><p>Identical visible text.</p></div>
+      </article>
+      <article data-message-id="message-identical-two" data-message-author-role="user">
+        <div data-message-content><p>Identical visible text.</p></div>
+      </article>
+    </main>
+  </body>
+</html>

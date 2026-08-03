@@ -19,6 +19,25 @@
     payloadLimitBytes: 2 * 1024 * 1024,
     previewLimitBytes: 64 * 1024,
   });
+  const DOM_STRUCTURE_CATEGORY_NAMES = Object.freeze([
+    "semantic-containers-observed",
+    "stable-message-owners-observed",
+    "nested-semantic-containers-observed",
+    "hidden-semantic-containers-ignored",
+    "accessibility-semantic-containers-ignored",
+    "inactive-branch-semantic-containers-ignored",
+    "duplicate-semantic-representations-collapsed",
+    "content-root-candidates-observed",
+    "nested-content-roots-ignored",
+    "hidden-content-roots-ignored",
+    "accessibility-content-roots-ignored",
+    "inactive-branch-content-roots-ignored",
+    "lower-priority-content-roots-ignored",
+    "duplicate-content-roots-collapsed",
+    "ambiguous-visible-content-roots",
+    "stable-owner-role-conflicts",
+    "stable-owner-content-conflicts",
+  ]);
   let activeState = null;
   let pendingCapture = null;
 
@@ -73,6 +92,8 @@
       connectedComponentCount: result.reconciliation.connectedComponentCount,
       conflictCount: result.reconciliation.conflictCount,
       reconciliationCategoryCounts: { ...result.reconciliation.categoryCounts },
+      domStructureConflictCount: result.domStructureConflictCount,
+      domStructureCategoryCounts: { ...result.domStructureCategoryCounts },
       cycleDetected: result.reconciliation.cycleDetected,
       gapStatus: result.reconciliation.gapStatus,
       stopReason: result.stopReason,
@@ -141,6 +162,10 @@
     const originalPosition = environment.position();
     const originalRestorationState = restorationState(environment);
     const windows = [];
+    const domStructureCategoryCounts = Object.fromEntries(
+      DOM_STRUCTURE_CATEGORY_NAMES.map((name) => [name, 0]),
+    );
+    let domStructureConflictCount = 0;
     let iterations = 0;
     let noProgress = 0;
     let reachedTop = false;
@@ -170,6 +195,12 @@
         return null;
       }
       windows.push(snapshot.messages);
+      for (const category of DOM_STRUCTURE_CATEGORY_NAMES) {
+        domStructureCategoryCounts[category] += Number(
+          snapshot.structureDiagnostics?.categoryCounts?.[category] || 0,
+        );
+      }
+      domStructureConflictCount += Number(snapshot.structureDiagnostics?.conflictCount || 0);
       iterations += 1;
       if (initialTail === null && initialAtBottom) {
         initialTail = snapshot.messages.at(-1)?.stableId || null;
@@ -250,6 +281,8 @@
     if (stopReason === "completed" && reconciled.cycleDetected) stopReason = "cycle-detected";
     else if (stopReason === "completed" && reconciled.conflictCount > 0) {
       stopReason = "structural-conflict";
+    } else if (stopReason === "completed" && domStructureConflictCount > 0) {
+      stopReason = "dom-structure-conflict";
     } else if (stopReason === "completed" && reconciled.connectedComponentCount > 1) {
       stopReason = "observed-gap";
     }
@@ -261,6 +294,8 @@
       elapsedMs: Math.max(0, environment.now() - startedAt),
       scrollRestored,
       scrollRestorationStatus,
+      domStructureConflictCount,
+      domStructureCategoryCounts,
       reconciliation: reconciled,
       coverage: coverage(stopReason, reconciled, reachedTop, reachedBottom),
       limits,
@@ -328,7 +363,7 @@
         reachedTop: result.reachedTop,
         reachedBottom: result.reachedBottom,
         connected: result.reconciliation.connectedComponentCount === 1,
-        conflicts: result.reconciliation.conflictCount,
+        conflicts: result.reconciliation.conflictCount + result.domStructureConflictCount,
         gaps: result.reconciliation.gapStatus,
         completenessStatus: result.coverage.completenessStatus,
         stopReason: result.stopReason,
@@ -362,6 +397,10 @@
         elapsedMs: 0,
         scrollRestored: true,
         scrollRestorationStatus: "not-needed",
+        domStructureConflictCount: 0,
+        domStructureCategoryCounts: Object.fromEntries(
+          DOM_STRUCTURE_CATEGORY_NAMES.map((name) => [name, 0]),
+        ),
         reconciliation: reconciliation.reconcileWindows([]),
         coverage: {
           captureScope: "reachable-active-branch",
@@ -413,6 +452,7 @@
 
   return {
     DEFAULT_LIMITS,
+    DOM_STRUCTURE_CATEGORY_NAMES,
     cancel,
     collectReachable,
     boundedTranscriptPreview,
