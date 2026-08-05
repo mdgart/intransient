@@ -21,22 +21,47 @@
   });
   const DOM_STRUCTURE_CATEGORY_NAMES = Object.freeze([
     "semantic-containers-observed",
+    "dom-message-owners-observed",
     "stable-message-owners-observed",
+    "duplicate-owner-candidates-observed",
+    "distinct-dom-owners-sharing-stable-id",
     "nested-semantic-containers-observed",
+    "nested-semantic-subtrees-ignored",
     "hidden-semantic-containers-ignored",
     "accessibility-semantic-containers-ignored",
     "inactive-branch-semantic-containers-ignored",
     "duplicate-semantic-representations-collapsed",
+    "same-dom-owner-representations-collapsed",
+    "same-stable-id-owner-records-collapsed",
     "content-root-candidates-observed",
-    "nested-content-roots-ignored",
+    "nested-content-roots-observed",
+    "ancestor-content-shells-observed",
+    "unselected-content-branches-ignored",
     "hidden-content-roots-ignored",
     "accessibility-content-roots-ignored",
     "inactive-branch-content-roots-ignored",
+    "non-active-content-roots-ignored",
+    "hidden-descendant-subtrees-ignored",
+    "accessibility-descendant-subtrees-ignored",
+    "inactive-branch-descendant-subtrees-ignored",
     "lower-priority-content-roots-ignored",
     "duplicate-content-roots-collapsed",
+    "selected-content-roots-observed",
     "ambiguous-visible-content-roots",
+    "ambiguous-stable-message-owners",
     "stable-owner-role-conflicts",
     "stable-owner-content-conflicts",
+  ]);
+  const SEQUENCE_INVARIANT_CATEGORY_NAMES = Object.freeze([
+    "duplicate-stable-message",
+    "message-count-mismatch",
+    "role-count-mismatch",
+    "transcript-section-mismatch",
+    "transcript-role-heading-mismatch",
+    "role-ordinal-mismatch",
+    "unbalanced-message-markdown-fence",
+    "embedded-transcript-wrapper-heading",
+    "emitted-sequence-mismatch",
   ]);
   let activeState = null;
   let pendingCapture = null;
@@ -45,6 +70,81 @@
     return JSON.stringify(
       snapshot.messages.map((message) => [message.stableId, message.role, message.markdown]),
     );
+  }
+
+  function roleCounts(value) {
+    return {
+      user: Number(value?.user || 0),
+      assistant: Number(value?.assistant || 0),
+      other: Number(value?.other || 0),
+    };
+  }
+
+  function emptySequenceDiagnostics() {
+    return {
+      valid: true,
+      uniqueReconciledIdCount: 0,
+      finalMessageArrayCount: 0,
+      declaredMessageCount: 0,
+      computedRoleCounts: roleCounts(),
+      transcriptSectionCount: 0,
+      generatedTranscriptSectionCount: 0,
+      transcriptRoleHeadingCounts: roleCounts(),
+      generatedTranscriptRoleHeadingCounts: roleCounts(),
+      embeddedTranscriptWrapperHeadingCount: 0,
+      unbalancedMessageMarkdownFenceCount: 0,
+      duplicateFinalIdCount: 0,
+      invariantFailureCategoryCounts: Object.fromEntries(
+        SEQUENCE_INVARIANT_CATEGORY_NAMES.map((name) => [name, 0]),
+      ),
+    };
+  }
+
+  function sequenceDiagnostics(value) {
+    const safe = emptySequenceDiagnostics();
+    if (!value) return safe;
+    safe.valid = value?.valid === true;
+    for (const field of [
+      "uniqueReconciledIdCount",
+      "finalMessageArrayCount",
+      "declaredMessageCount",
+      "transcriptSectionCount",
+      "generatedTranscriptSectionCount",
+      "embeddedTranscriptWrapperHeadingCount",
+      "unbalancedMessageMarkdownFenceCount",
+      "duplicateFinalIdCount",
+    ]) {
+      safe[field] = Math.max(0, Number(value?.[field] || 0));
+    }
+    safe.computedRoleCounts = roleCounts(value?.computedRoleCounts);
+    safe.transcriptRoleHeadingCounts = roleCounts(value?.transcriptRoleHeadingCounts);
+    safe.generatedTranscriptRoleHeadingCounts = roleCounts(
+      value?.generatedTranscriptRoleHeadingCounts,
+    );
+    for (const category of SEQUENCE_INVARIANT_CATEGORY_NAMES) {
+      safe.invariantFailureCategoryCounts[category] = Math.max(
+        0,
+        Number(value?.invariantFailureCategoryCounts?.[category] || 0),
+      );
+    }
+    return safe;
+  }
+
+  function sequenceFailureBasis(value) {
+    const counts = value.invariantFailureCategoryCounts;
+    for (const category of [
+      "unbalanced-message-markdown-fence",
+      "embedded-transcript-wrapper-heading",
+      "duplicate-stable-message",
+      "role-count-mismatch",
+      "transcript-section-mismatch",
+      "transcript-role-heading-mismatch",
+      "role-ordinal-mismatch",
+      "message-count-mismatch",
+    ]) {
+      if (counts[category] > 0) return category;
+    }
+    return "emitted-sequence-mismatch";
   }
 
   function coverage(stopReason, reconciliationResult, reachedTop, reachedBottom) {
@@ -78,7 +178,23 @@
     };
   }
 
+  function applySequenceValidation(result, value) {
+    const safe = sequenceDiagnostics(value);
+    result.sequenceDiagnostics = safe;
+    if (!safe.valid && result.stopReason === "completed") {
+      result.stopReason = sequenceFailureBasis(safe);
+    }
+    result.coverage = coverage(
+      result.stopReason,
+      result.reconciliation,
+      result.reachedTop,
+      result.reachedBottom,
+    );
+    return result;
+  }
+
   function diagnostic(result, adapterVersion, limits) {
+    const sequence = sequenceDiagnostics(result.sequenceDiagnostics);
     return {
       extensionVersion: "0.2.0",
       adapterVersion,
@@ -94,6 +210,24 @@
       reconciliationCategoryCounts: { ...result.reconciliation.categoryCounts },
       domStructureConflictCount: result.domStructureConflictCount,
       domStructureCategoryCounts: { ...result.domStructureCategoryCounts },
+      sequenceInvariantValid: sequence.valid,
+      uniqueReconciledIdCount: sequence.uniqueReconciledIdCount,
+      finalMessageArrayCount: sequence.finalMessageArrayCount,
+      declaredMessageCount: sequence.declaredMessageCount,
+      transcriptSectionCount: sequence.transcriptSectionCount,
+      generatedTranscriptSectionCount: sequence.generatedTranscriptSectionCount,
+      transcriptRoleHeadingCounts: { ...sequence.transcriptRoleHeadingCounts },
+      generatedTranscriptRoleHeadingCounts: {
+        ...sequence.generatedTranscriptRoleHeadingCounts,
+      },
+      embeddedTranscriptWrapperHeadingCount:
+        sequence.embeddedTranscriptWrapperHeadingCount,
+      unbalancedMessageMarkdownFenceCount:
+        sequence.unbalancedMessageMarkdownFenceCount,
+      duplicateFinalIdCount: sequence.duplicateFinalIdCount,
+      sequenceInvariantCategoryCounts: {
+        ...sequence.invariantFailureCategoryCounts,
+      },
       cycleDetected: result.reconciliation.cycleDetected,
       gapStatus: result.reconciliation.gapStatus,
       stopReason: result.stopReason,
@@ -401,6 +535,7 @@
         domStructureCategoryCounts: Object.fromEntries(
           DOM_STRUCTURE_CATEGORY_NAMES.map((name) => [name, 0]),
         ),
+        sequenceDiagnostics: emptySequenceDiagnostics(),
         reconciliation: reconciliation.reconcileWindows([]),
         coverage: {
           captureScope: "reachable-active-branch",
@@ -415,12 +550,23 @@
     try {
       const result = await collectReachable(environment, options, onProgress);
       if (result.stopReason !== "cancelled" && result.reconciliation.messages.length > 0) {
-        pendingCapture = adapter.captureFromMessages(
+        const finalized = adapter.finalizeMessageSequence(
+          adapter.title(documentValue),
+          result.reconciliation.messages,
+          {
+            messageCount: result.reconciliation.messages.length,
+            roleCounts: result.reconciliation.roleCounts,
+          },
+        );
+        applySequenceValidation(result, finalized.sequenceDiagnostics);
+        pendingCapture = adapter.captureFromFinalized(
           documentValue,
           urlValue,
-          result.reconciliation.messages,
+          finalized,
           result.coverage,
         );
+      } else {
+        result.sequenceDiagnostics = emptySequenceDiagnostics();
       }
       const transcriptBytes = pendingCapture
         ? new TextEncoder().encode(pendingCapture.transcript).byteLength
@@ -453,11 +599,14 @@
   return {
     DEFAULT_LIMITS,
     DOM_STRUCTURE_CATEGORY_NAMES,
+    SEQUENCE_INVARIANT_CATEGORY_NAMES,
+    applySequenceValidation,
     cancel,
     collectReachable,
     boundedTranscriptPreview,
     diagnostic,
     discardPending,
+    emptySequenceDiagnostics,
     peekPending,
     publicResult,
     restorationStatus,

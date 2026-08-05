@@ -128,13 +128,17 @@ The ChatGPT adapter locates semantically marked user and assistant message
 containers, processes them in exact DOM order without assuming role
 alternation, and serializes visible paragraphs, lists, block quotes, headings,
 inline code, and fenced code blocks. Each content root belongs only to its
-nearest semantic message. The adapter selects one authoritative visible active
-root, removes nested root candidates, and ignores hidden, accessibility-only,
-or explicitly inactive branch representations. Exact duplicates collapse only
-inside one stable message owner; distinct stable IDs remain distinct even when
-their text matches. Conflicting visible roots under one stable ID remain
-mutation evidence. It never deduplicates paragraphs inside the authoritative
-root, so intentional repeated prose remains. Code
+nearest semantic message. Candidate discovery, visibility/branch filtering, and
+root selection now finish before serialization. An ancestor content shell is
+never allowed to absorb descendant roots and then call them ignored; each shell
+is serialized once along a selected leaf path, preserving shell prose while
+excluding candidate branches outside that path. Visible active leaves are
+preferred, and nested semantic subtrees are pruned at the serializer boundary.
+One DOM owner emits at most one record. Exact duplicates collapse only inside
+one stable message identity; distinct stable IDs remain distinct even when
+their text matches. Conflicting visible roots or owner representations remain
+explicit DOM conflicts and produce partial coverage. It never deduplicates
+paragraphs inside the selected root, so intentional repeated prose remains. Code
 language labels become Markdown fence identifiers; visible labels, copy
 buttons, and other code-block controls are excluded from code bodies. The
 adapter also excludes navigation, menus, buttons, feedback controls, and
@@ -153,11 +157,25 @@ a scrollable Markdown transcript preview before save; it is limited to 64 KiB
 and clearly marks truncation. Partial or unknown results require an explicit
 **Save partial snapshot anyway** action.
 
+After reconciliation, the experimental path copies and freezes one final
+message array. One renderer pass derives the transcript, message count, and role
+counts from that snapshot, then audits the emitted Markdown's section headings
+and exact ordered role/ordinal sequence. Each message body is audited
+independently so an embedded wrapper is attributed to body content and an
+unclosed code fence cannot swallow a later generated wrapper. The preview and
+pending CaptureRequest reuse that exact transcript string. Duplicate final
+stable IDs, count disagreement, section disagreement, heading disagreement,
+role-order/ordinal disagreement, an unbalanced body fence, or a wrapper-shaped
+transcript heading embedded in message content prevent
+`reachable`, set a categorical partial basis, and suppress the normal save
+label in favor of the explicit partial-save action. Embedded content is
+preserved; the invariant does not silently remove or merge it.
+
 Scroll restoration uses the same visible stable message and its relative offset
 when available, with a 32-pixel tolerance for browser layout drift. A changed
 message or boundary position remains a failure. Diagnostics report only
-aggregate reconciliation and DOM-ownership categories plus categorical
-restoration outcomes, never transcript text or stable IDs.
+aggregate reconciliation, DOM-ownership, and final-sequence categories plus
+categorical restoration outcomes, never transcript text or stable IDs.
 
 The existing Capture Envelope model remains authoritative:
 
@@ -183,10 +201,13 @@ selectors reduce but do not eliminate that fragility.
 
 Even a successful experimental result means only **reachable active branch
 collected**. It does not prove a provider-complete export. The transitive-edge
-correction passed an authenticated 32-message retest, but transcript inspection
-then exposed duplicated assistant content caused by the old multi-root
-concatenation boundary. The DOM-ownership correction still requires the
-documented authenticated-browser retest.
+correction passed authenticated testing. A subsequent 36-message run reported
+18 user and 18 assistant records, both boundaries, one component, zero
+conflicts, `completed`, and `reachable`, but its Markdown re-emitted stale
+Assistant 15 content after User 16. That run proves the previous nearest-owner
+fix was insufficient. The compatible code defect is reproduced by the
+selection-before-serialization fixture. Its DOM and final-sequence corrections
+still require the documented authenticated-browser retest.
 
 If connection testing fails:
 

@@ -24,6 +24,10 @@ const THIRTY_TWO_MESSAGE_FIXTURE = path.join(
   __dirname,
   "fixtures/chatgpt-32-message-ending.html",
 );
+const THIRTY_SIX_MESSAGE_FIXTURE = path.join(
+  __dirname,
+  "fixtures/chatgpt-36-stale-ending.html",
+);
 const URL = "https://chatgpt.com/c/12345678-abcd-4000-8000-123456789abc?model=gpt#latest";
 
 test("detects only supported ChatGPT conversation pages", () => {
@@ -143,6 +147,14 @@ test("extracts stable IDs from message containers and semantic ancestors", () =>
   assert.doesNotMatch(JSON.stringify(window), /CANARY-NAVIGATION-SECRET|Download|Copy/);
 });
 
+test("adapter and collector share fixed privacy-safe diagnostic allowlists", () => {
+  assert.deepEqual(collector.DOM_STRUCTURE_CATEGORY_NAMES, adapter.STRUCTURE_CATEGORY_NAMES);
+  assert.deepEqual(
+    collector.SEQUENCE_INVARIANT_CATEGORY_NAMES,
+    adapter.SEQUENCE_INVARIANT_CATEGORY_NAMES,
+  );
+});
+
 test("collector reconciliation safely collapses exact duplicate semantic containers", () => {
   const window = adapter.extractMessageWindow(parseFixture(DUPLICATE_CONTAINER_FIXTURE));
   const result = reconciliation.reconcileWindows([window.messages]);
@@ -157,6 +169,18 @@ test("collector reconciliation safely collapses exact duplicate semantic contain
       "duplicate-semantic-representations-collapsed"
     ],
     1,
+  );
+  assert.equal(
+    window.structureDiagnostics.categoryCounts[
+      "same-dom-owner-representations-collapsed"
+    ],
+    1,
+  );
+  assert.equal(
+    window.structureDiagnostics.categoryCounts[
+      "same-stable-id-owner-records-collapsed"
+    ],
+    0,
   );
   assert.equal(result.conflictCount, 0);
 });
@@ -176,10 +200,29 @@ test("DOM ownership selects one visible authoritative representation", () => {
   assert.equal(byId.get("message-accessibility").markdown, "Visible accessible response.");
   assert.equal(byId.get("message-branch").markdown, "Active branch response.");
   assert.equal(
+    byId.get("message-ancestor-prose").markdown,
+    "Legitimate ancestor prose.\n\nActive branch detail.",
+  );
+  assert.equal(byId.get("message-branch-shortcut").markdown, "Active plain-text branch.");
+  assert.equal(
+    byId.get("message-ancestor-code").markdown,
+    "```text\nLegitimate ancestor code.\n```\n\nActive branch beside code.",
+  );
+  assert.equal(
+    byId.get("message-code-language-attributes").markdown,
+    "```bash\necho attribute\n```\n\n```python\nprint(\"wrapper\")\n```",
+  );
+  assert.equal(byId.get("message-semantic-boundary").markdown, "Owned outer response.");
+  assert.equal(
     window.structureDiagnostics.categoryCounts["nested-semantic-containers-observed"],
     1,
   );
-  assert.equal(window.structureDiagnostics.categoryCounts["nested-content-roots-ignored"], 1);
+  assert.equal(window.structureDiagnostics.categoryCounts["ancestor-content-shells-observed"], 4);
+  assert.equal(window.structureDiagnostics.categoryCounts["nested-content-roots-observed"], 6);
+  assert.equal(
+    window.structureDiagnostics.categoryCounts["unselected-content-branches-ignored"],
+    2,
+  );
   assert.equal(
     window.structureDiagnostics.categoryCounts["duplicate-content-roots-collapsed"],
     1,
@@ -203,9 +246,13 @@ test("DOM ownership selects one visible authoritative representation", () => {
     window.structureDiagnostics.categoryCounts["inactive-branch-content-roots-ignored"],
     1,
   );
+  assert.equal(
+    window.structureDiagnostics.categoryCounts["nested-semantic-subtrees-ignored"],
+    1,
+  );
   assert.doesNotMatch(
     window.messages.map((message) => message.markdown).join("\n"),
-    /Hidden duplicate|Hidden semantic|Accessibility duplicate|Accessibility semantic|Inactive branch/,
+    /Hidden duplicate|Hidden semantic|Accessibility duplicate|Accessibility semantic|Inactive branch|Stale branch detail|stale_code_should_not_render|Nested stale semantic|Assistant 99/,
   );
 });
 
@@ -215,14 +262,23 @@ test("conflicting visible content roots remain explicit mutation evidence", asyn
     (message) => message.stableId === "message-conflict",
   );
 
-  assert.equal(conflictRepresentations.length, 2);
+  assert.equal(conflictRepresentations.length, 1);
+  assert.equal(
+    window.messages.find((message) => message.stableId === "message-selector-conflict")
+      .markdown,
+    "Visible data-content branch.",
+  );
   assert.equal(
     window.structureDiagnostics.categoryCounts["ambiguous-visible-content-roots"],
+    2,
+  );
+  assert.equal(
+    window.structureDiagnostics.categoryCounts["lower-priority-content-roots-ignored"],
     1,
   );
   assert.equal(
     window.structureDiagnostics.categoryCounts["stable-owner-content-conflicts"],
-    1,
+    0,
   );
 
   const environment = {
@@ -248,7 +304,7 @@ test("conflicting visible content roots remain explicit mutation evidence", asyn
   const diagnostic = collector.diagnostic(result, adapter.ADAPTER_VERSION, result.limits);
   const serialized = JSON.stringify(diagnostic);
 
-  assert.equal(result.stopReason, "structural-conflict");
+  assert.equal(result.stopReason, "dom-structure-conflict");
   assert.equal(result.coverage.completenessStatus, "partial");
   assert.equal(result.domStructureConflictCount > 0, true);
   assert.equal(diagnostic.domStructureCategoryCounts["ambiguous-visible-content-roots"] > 0, true);
@@ -260,6 +316,79 @@ test("conflicting visible content roots remain explicit mutation evidence", asyn
   ]) {
     assert.equal(serialized.includes(forbidden), false);
   }
+});
+
+test("live 36-message ending excludes stale nested Assistant 15 before reconciliation", async () => {
+  const document = parseFixture(THIRTY_SIX_MESSAGE_FIXTURE);
+  const window = adapter.extractMessageWindow(document);
+  const reconciled = reconciliation.reconcileWindows([window.messages]);
+  const finalized = adapter.finalizeMessageSequence(adapter.title(document), reconciled.messages, {
+    messageCount: reconciled.messages.length,
+    roleCounts: reconciled.roleCounts,
+  });
+  const userOrdinals = finalized.renderManifest.roleOrdinals.user;
+  const assistantOrdinals = finalized.renderManifest.roleOrdinals.assistant;
+
+  assert.equal(window.messages.length, 36);
+  assert.equal(new Set(window.messages.map((message) => message.stableId)).size, 36);
+  assert.equal(reconciled.messages.length, 36);
+  assert.deepEqual(reconciled.roleCounts, { user: 18, assistant: 18, other: 0 });
+  assert.equal(reconciled.conflictCount, 0);
+  assert.equal(window.structureDiagnostics.conflictCount, 0);
+  assert.equal(finalized.sequenceDiagnostics.valid, true);
+  assert.equal(finalized.renderManifest.sectionCount, 36);
+  assert.equal(finalized.renderManifest.generatedSectionCount, 36);
+  assert.equal(finalized.renderManifest.embeddedWrapperHeadingCount, 0);
+  assert.deepEqual(finalized.renderManifest.roleHeadingCounts, {
+    user: 18,
+    assistant: 18,
+    other: 0,
+  });
+  assert.deepEqual(userOrdinals, Array.from({ length: 18 }, (_, index) => index + 1));
+  assert.deepEqual(assistantOrdinals, Array.from({ length: 18 }, (_, index) => index + 1));
+  assert.equal((finalized.transcript.match(/^## Assistant 15$/gm) || []).length, 1);
+  assert.equal((finalized.transcript.match(/Assistant turn 15\./g) || []).length, 1);
+  assert.match(
+    finalized.transcript,
+    /## User 15[\s\S]+## Assistant 15[\s\S]+## User 16[\s\S]+## Assistant 16[\s\S]+## User 17[\s\S]+## Assistant 17[\s\S]+## User 18[\s\S]+## Assistant 18/,
+  );
+  assert.equal(
+    window.structureDiagnostics.categoryCounts["ancestor-content-shells-observed"],
+    1,
+  );
+  assert.equal(
+    window.structureDiagnostics.categoryCounts["unselected-content-branches-ignored"],
+    1,
+  );
+  assert.equal(
+    window.structureDiagnostics.categoryCounts["non-active-content-roots-ignored"],
+    1,
+  );
+
+  const environment = {
+    attached: () => true,
+    atTop: () => true,
+    atBottom: () => true,
+    cancelled: () => false,
+    now: () => 0,
+    position: () => 0,
+    restorationState: () => ({
+      anchorKey: "synthetic-36-anchor",
+      anchorOffset: 0,
+      atTop: true,
+      atBottom: true,
+      scrollTop: 0,
+    }),
+    restore: () => undefined,
+    scroll: () => undefined,
+    snapshot: () => window,
+    wait: async () => undefined,
+  };
+  const collected = await collector.collectReachable(environment, { restorationSettleMs: 0 });
+  collector.applySequenceValidation(collected, finalized.sequenceDiagnostics);
+
+  assert.equal(collected.stopReason, "completed");
+  assert.equal(collected.coverage.completenessStatus, "reachable");
 });
 
 test("observed ending produces exactly sixteen user and assistant messages", () => {
@@ -292,6 +421,16 @@ test("observed ending produces exactly sixteen user and assistant messages", () 
     ],
     1,
   );
+  assert.equal(
+    window.structureDiagnostics.categoryCounts["distinct-dom-owners-sharing-stable-id"],
+    1,
+  );
+  assert.equal(
+    window.structureDiagnostics.categoryCounts[
+      "same-stable-id-owner-records-collapsed"
+    ],
+    1,
+  );
 });
 
 test("intentional repeated paragraphs inside one authoritative root are preserved", () => {
@@ -304,6 +443,355 @@ test("intentional repeated paragraphs inside one authoritative root are preserve
     assistant16.markdown,
     "Intentionally repeated paragraph.\n\nIntentionally repeated paragraph.",
   );
+});
+
+test("final message snapshot is frozen and renderer invariants match one-pass counts", () => {
+  const messages = adapter.extractMessageWindow(parseFixture(THIRTY_SIX_MESSAGE_FIXTURE)).messages;
+  const finalized = adapter.finalizeMessageSequence("Synthetic invariant test", messages);
+
+  assert.equal(Object.isFrozen(finalized.messages), true);
+  assert.equal(finalized.messages.every((message) => Object.isFrozen(message)), true);
+  assert.throws(() => finalized.messages.push({}), TypeError);
+  assert.equal(finalized.sequenceDiagnostics.finalMessageArrayCount, 36);
+  assert.equal(finalized.sequenceDiagnostics.transcriptSectionCount, 36);
+  assert.equal(finalized.sequenceDiagnostics.generatedTranscriptSectionCount, 36);
+  assert.equal(finalized.sequenceDiagnostics.embeddedTranscriptWrapperHeadingCount, 0);
+  assert.equal(finalized.sequenceDiagnostics.unbalancedMessageMarkdownFenceCount, 0);
+  assert.deepEqual(finalized.sequenceDiagnostics.transcriptRoleHeadingCounts, {
+    user: 18,
+    assistant: 18,
+    other: 0,
+  });
+  assert.deepEqual(finalized.sequenceDiagnostics.generatedTranscriptRoleHeadingCounts, {
+    user: 18,
+    assistant: 18,
+    other: 0,
+  });
+  assert.equal(finalized.sequenceDiagnostics.duplicateFinalIdCount, 0);
+  assert.equal(finalized.sequenceDiagnostics.valid, true);
+});
+
+test("duplicate stable IDs and duplicate role ordinals fail sequence invariants", () => {
+  const duplicate = adapter.finalizeMessageSequence("Duplicate ID", [
+    { stableId: "message-duplicate-final", role: "assistant", markdown: "First" },
+    { stableId: "message-duplicate-final", role: "assistant", markdown: "Second" },
+  ]);
+  assert.equal(duplicate.sequenceDiagnostics.valid, false);
+  assert.equal(
+    duplicate.sequenceDiagnostics.invariantFailureCategoryCounts["duplicate-stable-message"],
+    1,
+  );
+
+  const valid = adapter.finalizeMessageSequence("Ordinal test", [
+    { stableId: "message-user-final", role: "user", markdown: "Question" },
+    { stableId: "message-assistant-final-1", role: "assistant", markdown: "First" },
+    { stableId: "message-assistant-final-2", role: "assistant", markdown: "Second" },
+  ]);
+  const tamperedManifest = {
+    ...valid.renderManifest,
+    roleOrdinals: {
+      ...valid.renderManifest.roleOrdinals,
+      assistant: [1, 1],
+    },
+  };
+  const invalid = adapter.validateFinalizedSequence(valid.messages, tamperedManifest, {
+    messageCount: valid.messageCount,
+    roleCounts: valid.roleCounts,
+  });
+
+  assert.equal(invalid.valid, false);
+  assert.equal(invalid.invariantFailureCategoryCounts["role-ordinal-mismatch"], 1);
+  assert.equal(invalid.invariantFailureCategoryCounts["emitted-sequence-mismatch"], 1);
+
+  const extraSection = adapter.validateFinalizedSequence(
+    valid.messages,
+    { ...valid.renderManifest, sectionCount: valid.messageCount + 1 },
+    { messageCount: valid.messageCount, roleCounts: valid.roleCounts },
+  );
+  assert.equal(extraSection.valid, false);
+  assert.equal(
+    extraSection.invariantFailureCategoryCounts["transcript-section-mismatch"],
+    1,
+  );
+});
+
+test("declared message and role-count mismatches expose specific categories", () => {
+  const finalized = adapter.finalizeMessageSequence("Declared counts", [
+    { stableId: "message-count-user", role: "user", markdown: "Question" },
+    { stableId: "message-count-assistant", role: "assistant", markdown: "Answer" },
+    { stableId: "message-count-other", role: "other", markdown: "Visible tool event" },
+  ]);
+
+  assert.equal(finalized.sequenceDiagnostics.valid, true);
+  assert.deepEqual(finalized.roleCounts, { user: 1, assistant: 1, other: 1 });
+  assert.deepEqual(finalized.renderManifest.roleOrdinals, {
+    user: [1],
+    assistant: [1],
+    other: [1],
+  });
+
+  const messageMismatch = adapter.validateFinalizedSequence(
+    finalized.messages,
+    finalized.renderManifest,
+    { messageCount: 4, roleCounts: { user: 1, assistant: 1, other: 1 } },
+  );
+  assert.equal(
+    messageMismatch.invariantFailureCategoryCounts["message-count-mismatch"],
+    1,
+  );
+
+  const roleMismatch = adapter.validateFinalizedSequence(
+    finalized.messages,
+    finalized.renderManifest,
+    { messageCount: 3, roleCounts: { user: 1, assistant: 2, other: 0 } },
+  );
+  assert.equal(roleMismatch.invariantFailureCategoryCounts["role-count-mismatch"], 1);
+  assert.equal(roleMismatch.invariantFailureCategoryCounts["message-count-mismatch"], 0);
+});
+
+test("emitted inter-role order must match the frozen final array", () => {
+  const finalized = adapter.finalizeMessageSequence("Role sequence", [
+    { stableId: "message-role-order-user-1", role: "user", markdown: "First question" },
+    {
+      stableId: "message-role-order-assistant-1",
+      role: "assistant",
+      markdown: "First answer",
+    },
+    { stableId: "message-role-order-user-2", role: "user", markdown: "Second question" },
+    {
+      stableId: "message-role-order-assistant-2",
+      role: "assistant",
+      markdown: "Second answer",
+    },
+  ]);
+  const reordered = adapter.validateFinalizedSequence(
+    finalized.messages,
+    {
+      ...finalized.renderManifest,
+      roleSequence: ["user:1", "user:2", "assistant:1", "assistant:2"],
+    },
+    { messageCount: finalized.messageCount, roleCounts: finalized.roleCounts },
+  );
+
+  assert.equal(reordered.invariantFailureCategoryCounts["role-count-mismatch"], 0);
+  assert.equal(reordered.invariantFailureCategoryCounts["role-ordinal-mismatch"], 0);
+  assert.equal(reordered.invariantFailureCategoryCounts["emitted-sequence-mismatch"], 1);
+  assert.equal(reordered.valid, false);
+});
+
+test("literal wrapper-like source headings remain content but fail emitted framing invariants", () => {
+  const finalized = adapter.finalizeMessageSequence("Literal heading", [
+    {
+      stableId: "message-literal-heading-user",
+      role: "user",
+      markdown: "Quote this literal heading:\n\n## Assistant 15\n\nIt is source content.",
+    },
+    {
+      stableId: "message-literal-heading-assistant",
+      role: "assistant",
+      markdown: "Preserved without text deduplication.",
+    },
+  ]);
+
+  assert.equal(finalized.sequenceDiagnostics.valid, false);
+  assert.equal(finalized.renderManifest.generatedSectionCount, 2);
+  assert.equal(finalized.renderManifest.sectionCount, 3);
+  assert.equal(finalized.renderManifest.embeddedWrapperHeadingCount, 1);
+  assert.deepEqual(finalized.renderManifest.roleHeadingCounts, {
+    user: 1,
+    assistant: 2,
+    other: 0,
+  });
+  assert.equal(
+    finalized.sequenceDiagnostics.invariantFailureCategoryCounts[
+      "embedded-transcript-wrapper-heading"
+    ],
+    1,
+  );
+  assert.equal(
+    finalized.sequenceDiagnostics.invariantFailureCategoryCounts[
+      "transcript-section-mismatch"
+    ],
+    1,
+  );
+  assert.equal(
+    finalized.sequenceDiagnostics.invariantFailureCategoryCounts[
+      "transcript-role-heading-mismatch"
+    ],
+    1,
+  );
+  assert.equal(
+    finalized.sequenceDiagnostics.invariantFailureCategoryCounts["role-ordinal-mismatch"],
+    1,
+  );
+  assert.match(finalized.transcript, /## User 1[\s\S]+## Assistant 15[\s\S]+## Assistant 1/);
+});
+
+test("wrapper-shaped lines inside fenced code do not become transcript framing", () => {
+  const finalized = adapter.finalizeMessageSequence("Fenced heading", [
+    {
+      stableId: "message-fenced-heading-user",
+      role: "user",
+      markdown: "```markdown\n## Assistant 15\n```",
+    },
+    {
+      stableId: "message-fenced-heading-assistant",
+      role: "assistant",
+      markdown: "The fenced example remains source code.",
+    },
+  ]);
+
+  assert.equal(finalized.sequenceDiagnostics.valid, true);
+  assert.equal(finalized.renderManifest.sectionCount, 2);
+  assert.equal(finalized.renderManifest.embeddedWrapperHeadingCount, 0);
+  assert.equal(finalized.renderManifest.unbalancedMessageMarkdownFenceCount, 0);
+  assert.match(finalized.transcript, /```markdown\n## Assistant 15\n```/);
+});
+
+test("an embedded wrapper cannot compensate for a generated wrapper hidden by cross-message fences", () => {
+  const finalized = adapter.finalizeMessageSequence("Fence compensation", [
+    {
+      stableId: "message-fence-compensation-user",
+      role: "user",
+      markdown: "## Assistant 1\n\n```",
+    },
+    {
+      stableId: "message-fence-compensation-assistant",
+      role: "assistant",
+      markdown: "```",
+    },
+  ]);
+
+  assert.equal(finalized.renderManifest.sectionCount, 2);
+  assert.equal(finalized.renderManifest.embeddedWrapperHeadingCount, 1);
+  assert.equal(finalized.renderManifest.unbalancedMessageMarkdownFenceCount, 2);
+  assert.equal(
+    finalized.sequenceDiagnostics.invariantFailureCategoryCounts[
+      "embedded-transcript-wrapper-heading"
+    ],
+    1,
+  );
+  assert.equal(
+    finalized.sequenceDiagnostics.invariantFailureCategoryCounts[
+      "unbalanced-message-markdown-fence"
+    ],
+    1,
+  );
+  assert.equal(
+    finalized.sequenceDiagnostics.invariantFailureCategoryCounts[
+      "emitted-sequence-mismatch"
+    ],
+    1,
+  );
+  assert.equal(finalized.sequenceDiagnostics.valid, false);
+});
+
+test("capture assembly rejects reachable coverage for an invalid finalized sequence", () => {
+  const document = parseFixture(FIXTURE);
+  const finalized = adapter.finalizeMessageSequence("Invalid framing", [
+    {
+      stableId: "message-invalid-framing-user",
+      role: "user",
+      markdown: "## Assistant 15",
+    },
+  ]);
+  const reachableCoverage = {
+    captureScope: "reachable-active-branch",
+    completenessStatus: "reachable",
+    collectionMethod: "dom-scroll-reconciliation",
+    completenessBasis: "stable-id-connected-boundaries",
+  };
+
+  assert.equal(finalized.sequenceDiagnostics.valid, false);
+  assert.throws(
+    () => adapter.captureFromFinalized(document, URL, finalized, reachableCoverage),
+    /cannot be classified as reachable/,
+  );
+  const partial = adapter.captureFromFinalized(document, URL, finalized, {
+    ...reachableCoverage,
+    completenessStatus: "partial",
+    completenessBasis: "embedded-transcript-wrapper-heading",
+  });
+  assert.equal(partial.coverage.completenessStatus, "partial");
+  assert.equal(
+    partial.coverage.completenessBasis,
+    "embedded-transcript-wrapper-heading",
+  );
+});
+
+test("untruncated preview and saved CaptureRequest use the identical finalized transcript", () => {
+  const document = parseFixture(THIRTY_SIX_MESSAGE_FIXTURE);
+  const messages = adapter.extractMessageWindow(document).messages;
+  const finalized = adapter.finalizeMessageSequence(adapter.title(document), messages);
+  const capture = adapter.captureFromFinalized(document, URL, finalized, {
+    captureScope: "reachable-active-branch",
+    completenessStatus: "reachable",
+    collectionMethod: "dom-scroll-reconciliation",
+    completenessBasis: "stable-id-connected-boundaries",
+  });
+  const preview = collector.boundedTranscriptPreview(capture.transcript, 1024 * 1024);
+  const payload = transport.capturePayload(capture);
+
+  assert.equal(preview.truncated, false);
+  assert.equal(preview.text, finalized.transcript);
+  assert.equal(payload.content, preview.text);
+  assert.deepEqual(payload.metadata.message_role_counts, finalized.roleCounts);
+  assert.equal(payload.metadata.message_count, finalized.messageCount);
+});
+
+test("experimental start previews and saves one immutable finalized transcript", async () => {
+  const document = parseFixture(THIRTY_SIX_MESSAGE_FIXTURE);
+  const main = document.querySelector("main");
+  main.scrollTop = 500;
+  main.scrollHeight = 1000;
+  main.clientHeight = 500;
+  main.isConnected = true;
+  main.getBoundingClientRect = () => ({ top: 0 });
+  const originalStyle = globalThis.getComputedStyle;
+  globalThis.getComputedStyle = (node) => ({
+    display: "block",
+    visibility: "visible",
+    contentVisibility: "visible",
+    overflowY: node === main ? "auto" : "visible",
+  });
+  collector.discardPending();
+  try {
+    const result = await collector.start(document, URL, {
+      renderWaitMs: 0,
+      restorationSettleMs: 0,
+      maxNoProgress: 10,
+    });
+    const pending = collector.peekPending();
+    const payload = transport.capturePayload(pending);
+
+    assert.equal(result.summary.total, 36);
+    assert.deepEqual(result.summary.roles, { user: 18, assistant: 18, other: 0 });
+    assert.equal(result.summary.stopReason, "completed");
+    assert.equal(result.summary.completenessStatus, "reachable");
+    assert.equal(result.diagnostic.sequenceInvariantValid, true);
+    assert.equal(result.diagnostic.uniqueReconciledIdCount, 36);
+    assert.equal(result.diagnostic.finalMessageArrayCount, 36);
+    assert.equal(result.diagnostic.transcriptSectionCount, 36);
+    assert.equal(result.diagnostic.generatedTranscriptSectionCount, 36);
+    assert.equal(result.diagnostic.embeddedTranscriptWrapperHeadingCount, 0);
+    assert.equal(result.diagnostic.unbalancedMessageMarkdownFenceCount, 0);
+    assert.deepEqual(result.diagnostic.transcriptRoleHeadingCounts, {
+      user: 18,
+      assistant: 18,
+      other: 0,
+    });
+    assert.deepEqual(result.diagnostic.generatedTranscriptRoleHeadingCounts, {
+      user: 18,
+      assistant: 18,
+      other: 0,
+    });
+    assert.equal(result.transcriptPreview.truncated, false);
+    assert.equal(result.transcriptPreview.text, pending.transcript);
+    assert.equal(payload.content, pending.transcript);
+  } finally {
+    collector.discardPending();
+    globalThis.getComputedStyle = originalStyle;
+  }
 });
 
 test("distinct stable IDs with identical DOM-owned text remain distinct", () => {

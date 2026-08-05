@@ -34,6 +34,7 @@
       diagnostic: result.diagnostic,
       transcriptPreview: result.transcriptPreview || null,
       partial: !reliable,
+      saveLabel: reliable ? "Save collected snapshot" : "Save partial snapshot anyway",
       saveEnabled: result.requiresConfirmation && summary.total > 0 && summary.payloadWithinLimit,
     };
   }

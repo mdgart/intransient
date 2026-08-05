@@ -3,11 +3,13 @@
 ## Status and finding
 
 This is an experimental, developer-installed workflow. It is not production
-ready. Authenticated-browser dogfooding has validated a small conversation and
-the structural-conflict correction on a 32-message conversation. That retest
-exposed a separate DOM extraction-fidelity defect: stale assistant content and
-content such as email text could be repeated inside the persisted transcript.
-The DOM ownership correction still requires an authenticated-browser retest.
+ready. Authenticated-browser dogfooding validated the structural-conflict
+correction, but the first DOM-ownership correction did not solve transcript
+fidelity. A subsequent 36-message run reported 18 user and 18 assistant
+records, both boundaries, one component, zero conflicts, `completed`, and
+`reachable` while its Markdown re-emitted stale Assistant 15 content after User
+16. The selection-before-serialization and final-sequence invariant correction
+still requires an authenticated-browser retest.
 
 The first real Intransient dogfood run completed the full capture, distillation,
 human-review, confirmation, and search path. Its source nevertheless contained
@@ -49,21 +51,41 @@ passed its live retest: 16 user messages, 16 assistant messages, stable IDs,
 both boundaries, one component, zero structural conflicts, and `reachable` with
 `stable-id-connected-boundaries`.
 
-Manual transcript inspection nevertheless found Assistant 15 content repeated
-after User 16 and before Assistant 16. Email text could also occur twice inside
-one assistant response. The adapter's `messageMarkdown()` implementation was
-the unsafe boundary: it queried every matching descendant content root and
-joined all nonempty results. It did not constrain candidates to their nearest
-semantic-message owner, remove nested parent/child roots, or exclude hidden,
-accessibility-only, and inactive-branch representations. That implementation
-can serialize the same DOM-owned response more than once even when stable-ID
-reconciliation correctly yields 32 records.
+Manual inspection of that transcript nevertheless found Assistant 15 content
+repeated after User 16 and before Assistant 16. Email text could also occur
+twice inside one assistant response. The first correction added nearest-message
+ownership, hidden/inactive filtering, and nested-root handling.
 
-The original live DOM structure was not retained, so whether that page used a
-nested root, stale same-ID semantic container, hidden representation, inactive
-branch, or another supported category cannot be asserted retroactively. The
-adapter now reports privacy-safe aggregate DOM structure categories so the next
-live run can classify it without retaining DOM, IDs, or content.
+The same conversation later expanded to 36 messages and again reported a clean
+structural result: 18 user, 18 assistant, zero other, stable IDs, both
+boundaries, one connected sequence, `completed`, and `reachable`. Its Markdown
+still contained the generated sequence around the end as User 15, Assistant 15,
+User 16, stale Assistant 15 content, Assistant 16, User 17, Assistant 17, User
+18, Assistant 18. The role metadata remained 18/18 even though the textual
+transcript contained a second `## Assistant 15` line.
+
+The precise code escape compatible with and deterministically reproducing the
+observation was earlier than reconciliation. Candidate content roots were
+recursively serialized with `block(candidate.node)` before nested-root
+selection. An ancestor shell therefore already contained every descendant root
+when the later selection step labeled those descendants ignored. Active-root
+preference also ran too late. A stale descendant heading such as `Assistant 15`
+could become body Markdown inside the retained Assistant 16 record. Stable-ID
+reconciliation would then correctly emit 36 unique records, role counts would
+correctly count 18 assistant records, and the renderer would generate one
+wrapper per record—but blindly append the already-contaminated body.
+
+A sanitized 36-message fixture reproduces that exact silent path: the old
+algorithm produces one reconciled record whose body contains the stale heading,
+with zero DOM/reconciliation conflicts and one connected component. This is not
+a second record from reconciliation or a preview/save-array discrepancy.
+
+The original authenticated DOM structure was not retained, so the exact live
+subtype cannot be asserted beyond the proven selection-before-serialization
+escape. Privacy-safe aggregate DOM-owner, candidate-root, and final-sequence
+counts will distinguish same-ID owner reuse, nested shells, inactive/hidden
+alternatives, and emitted-sequence mismatches on the next live run without
+retaining DOM, IDs, or content.
 
 ## Experimental collector
 
@@ -121,19 +143,71 @@ genuine unresolved branch shape. A cycle indicates contradictory ordering.
 Consecutive messages with the same role are preserved.
 
 Within one observation, the adapter first assigns every semantic container to
-its nearest stable message owner. Hidden, accessibility-only, and explicitly
-inactive branch containers are excluded. A content root belongs only to its
-nearest semantic message; an outer authoritative root replaces its nested
-candidate roots, and the highest-priority visible active root is selected.
-Exact duplicate representations collapse only inside the same stable owner.
+its actual nearest DOM message owner and records stable-ID reuse separately.
+Hidden, accessibility-only, and explicitly inactive branch containers are
+excluded. A content root belongs only to its nearest semantic message.
+Candidate roots are discovered and filtered before any body serialization.
+Visible active leaves are preferred first. The outermost shell on each selected
+leaf path is then serialized once, preserving legitimate shell prose while
+excluding candidate branches outside that path. An explicit semantic boundary
+also prunes nested message subtrees. This prevents a root called ignored from
+already being present inside retained Markdown.
 
-If multiple conflicting visible roots or semantic representations remain under
-one stable ID, the adapter preserves them as alternatives and reconciliation
-reports mutation/collision rather than silently combining them. A repeated
-stable ID with changed role or normalized content remains a failure. Two stable
-IDs are never collapsed merely because their text matches. Paragraphs inside
-one authoritative root are never deduplicated, so intentionally repeated prose
-is preserved verbatim in the normalized Markdown structure.
+Each actual DOM owner produces at most one record. Exact role/content
+representations collapse first inside that owner and then across distinct DOM
+owners carrying the same stable ID. The diagnostics distinguish actual owner
+nodes from stable-ID cardinality. Conflicting visible roots or owner
+representations retain a categorical conflict while only one deterministic
+record reaches the window; they never become two records with the same stable
+ID.
+
+A repeated stable ID with changed role or normalized content remains a failure.
+Two stable IDs are never collapsed merely because their text matches.
+Paragraphs inside one selected path are never deduplicated, so intentionally
+repeated prose is preserved verbatim in the normalized Markdown structure.
+
+## Final sequence and transcript invariants
+
+After window reconciliation, the collector copies and freezes the final message
+array once. The transcript renderer accepts only that snapshot and produces the
+text plus a structural manifest. A framing audit then counts the exact emitted
+top-level User, Assistant, and Other wrapper headings and their ordinals while
+ignoring wrapper-shaped lines inside fenced code. It also compares the full
+ordered emitted role/ordinal sequence with the frozen message array. Each body
+is audited independently, so an embedded wrapper cannot substitute for a later
+generated wrapper by opening a fence across message boundaries. It does not
+reconstruct or mutate message records from those headings.
+
+Before public coverage or a pending capture is created, validation requires:
+
+* no repeated non-null stable ID in the final array;
+* declared message count equal to final array length;
+* declared/computed role counts equal and sum to message count;
+* generated and emitted section counts equal to message count;
+* generated and emitted user, assistant, and other heading counts equal to
+  their role counts;
+* each role's emitted ordinals equal `1..N` without repeats or gaps;
+* the ordered emitted role/ordinal sequence exactly matches the frozen array;
+  and
+* each message body has locally balanced Markdown fence state.
+
+An exact wrapper-shaped heading inside ordinary message Markdown remains
+untouched source content, but it is framing-ambiguous and therefore fails the
+invariant. It cannot be reported as `reachable`. The same line inside fenced
+code is content, not framing, and does not fail the audit.
+
+The same finalized transcript string feeds the untruncated preview and the
+pending CaptureRequest. Preview truncation only slices that string for display;
+save never regenerates it from DOM or another array.
+
+An invariant failure prevents `reachable` and uses the most specific compatible
+partial basis, including `duplicate-stable-message`, `role-count-mismatch`,
+`transcript-section-mismatch`, `transcript-role-heading-mismatch`, or
+`role-ordinal-mismatch`. Embedded wrapper-shaped headings use
+`embedded-transcript-wrapper-heading`; cross-message fence state uses
+`unbalanced-message-markdown-fence`. The ordinary save label is replaced by the
+explicit partial-save action. No failure is silently repaired by removing
+paragraphs or matching text.
 
 ## Coverage semantics
 
@@ -144,7 +218,7 @@ never claims provider-export completeness.
 | --- | --- | --- |
 | Currently loaded messages | `currently-loaded-dom` / `unknown` | One rendered DOM snapshot only |
 | Reachable active branch collected | `reachable-active-branch` / `reachable` | Both page boundaries were observed and one connected, conflict-free stable-ID sequence was reconciled |
-| Partial collection | `reachable-active-branch` / `partial` | A gap, conflict, mutation, limit, or error occurred |
+| Partial collection | `reachable-active-branch` / `partial` | A gap, conflict, mutation, final-sequence invariant failure, limit, or error occurred |
 | Unknown completeness | `reachable-active-branch` / `unknown` | Stable identity or another prerequisite for reliable reconciliation was unavailable |
 
 `reachable` means reachable through the active rendered branch under this
@@ -169,8 +243,9 @@ SQLite. Existing canonical sources are not rewritten.
 The popup can display a local diagnostic record containing only extension and
 adapter versions, window and role counts, stable-ID availability, duplicate
 window count, boundary flags, component/conflict/cycle/gap state, aggregate
-reconciliation category counts, stop reason, elapsed time, categorical scroll
-restoration, and configured limits.
+reconciliation/DOM category counts, final-sequence counts and invariant
+categories, stop reason, elapsed time, categorical scroll restoration, and
+configured limits.
 
 The category counts distinguish:
 
@@ -185,13 +260,21 @@ The category counts distinguish:
 * branch-shaped structure; and
 * other structural conflict.
 
-Separate DOM structure counts distinguish observed semantic containers and
-stable owners; nested semantic containers; ignored hidden, accessibility-only,
-and inactive-branch containers; exact same-owner representations; observed and
-nested content roots; lower-priority roots; ambiguous visible roots; and
-same-owner role/content conflicts. Only fixed category names and aggregate
-integers leave the adapter. Unexpected category keys are dropped at the
-collector boundary.
+Separate DOM structure counts distinguish candidate semantic containers,
+actual DOM owners, stable identities, duplicate candidates per owner, distinct
+DOM owners sharing a stable ID, nested semantic observations/subtrees, ignored
+hidden/accessibility/inactive candidates, ancestor content shells, nested and
+selected roots, exact same-DOM-owner collapses, exact cross-owner/same-ID
+collapses, ambiguous visible roots/owners, and same-owner role/content
+conflicts.
+
+Final-sequence diagnostics contain only the unique reconciled-ID count, final
+array count, declared message count, generated and emitted transcript section
+counts, generated and emitted per-role heading counts, embedded wrapper-heading
+count, unbalanced body-fence count, duplicate final-ID count, a validity flag,
+and fixed invariant-failure category counts. Only fixed category names and
+aggregate integers leave the adapter. Unexpected DOM or sequence category keys
+are dropped at the collector boundary.
 
 Diagnostics exclude transcript text, title, URL, external conversation ID,
 message IDs, tokens, workspace paths, raw DOM, cookies, browser storage, and
@@ -229,38 +312,47 @@ any time.
 
 ## Manual authenticated-browser procedure
 
-Use a long, non-sensitive ChatGPT conversation with unique known phrases near
-the beginning, middle, and end.
+Reload the unpacked extension from this branch and use the same non-sensitive
+authenticated conversation that produced the 36-message failure, with unique
+known phrases near the beginning, middle, and end.
 
-1. Record the loaded-message capture count.
-2. Run **Collect reachable conversation (Experimental)** and record the count.
-3. Verify whether stable IDs are reported.
-4. Verify top and bottom flags and connected-chain status.
-5. Inspect the unsaved transcript preview and then explicitly save it. If the
-   popup marks a bounded preview as truncated, save only non-sensitive test
-   content and inspect the complete stored transcript afterward.
-6. Confirm the stored transcript contains all three known phrases in order. For
-   the 32-message regression conversation, confirm exactly 16 user and 16
-   assistant headings, strict role ordinals 1–16, and no repeated Assistant 15
-   content after User 16.
-7. Check headings, lists, quotes, inline code, fenced code, and visible attachment
+1. Record the loaded-message count and current scroll position.
+2. Run **Collect reachable conversation (Experimental)**.
+3. Require stable IDs, top and bottom reached, one connected component, zero
+   reconciliation conflicts, zero DOM conflicts, stop reason `completed`, and
+   completeness `reachable`.
+4. Require exactly 36 final messages: 18 user, 18 assistant, zero other.
+5. In diagnostics, require unique reconciled ID count, final array count,
+   declared count, generated transcript section count, and emitted transcript
+   section count all equal 36; duplicate final-ID count and embedded
+   wrapper-heading count zero; unbalanced body-fence count zero; generated and
+   emitted heading counts 18/18/0; and every invariant-failure category zero.
+6. Inspect the untruncated preview. Require strict User ordinals 1–18 and
+   Assistant ordinals 1–18 with no repeats or gaps.
+7. Require the ending exactly User 15, Assistant 15, User 16, Assistant 16, User
+   17, Assistant 17, User 18, Assistant 18. Assistant 15 content must not occur
+   again after User 16.
+8. Require the beginning, middle, and end canaries once and in order. Check
+   headings, lists, quotes, inline code, fenced code, and visible attachment
    metadata.
-8. Verify the original scroll position is restored.
-9. Start again, cancel, and verify no source is submitted.
-10. Repeat an unchanged save and verify idempotent reuse.
-11. Add a message, repeat, and verify a new immutable snapshot with the same
-    external conversation ID.
-12. Search the diagnostic output for phrases, IDs, title, URL, tokens, paths,
+9. Save explicitly, show the stored source through the CLI, and byte-compare the
+   untruncated preview text with the persisted raw transcript.
+10. Verify the original scroll position restores successfully.
+11. Record all aggregate DOM ownership/root categories, especially actual owner
+    count, stable identity count, duplicate owner candidates, distinct DOM
+    owners sharing an ID, ancestor shells, nested semantic subtrees, inactive/
+    hidden roots, selected roots, and ambiguities.
+12. Search diagnostics for phrases, IDs, title, URL, tokens, paths, selectors,
     and other content canaries; none may appear.
-13. Record the aggregate DOM structure categories, especially nested semantic
-    containers, duplicate same-owner representations, nested/hidden/
-    accessibility/inactive content roots, and ambiguous visible roots.
+13. Start again, cancel, and verify no pending or stored source is created.
+14. Repeat the unchanged save and verify idempotent reuse.
+15. Add a message, repeat, and verify a new immutable snapshot with the same
+    external conversation ID.
 
-The structural-conflict correction passed the first retest and produced the
-32-message evidence above. After reloading this DOM-ownership correction,
-repeat the procedure to validate exact transcript fidelity, structure category
-counts, bounded transcript preview, and anchored restoration on the current
-ChatGPT DOM.
+The structural reconciliation corrections passed live, but the 36-message
+extraction did not. Repeat this complete procedure after reloading the current
+selection-before-serialization correction; synthetic evidence alone does not
+authorize `Proceed`.
 
 ## Success and failure criteria
 
@@ -274,18 +366,19 @@ detachment, ordering, or privacy problems. Stop this strategy if stable identity
 or overlapping windows are not exposed reliably enough to distinguish gaps and
 duplicates.
 
-Current recommendation: **Revise.** The structural-conflict correction passed
-live, and the extraction defect is reproduced and corrected deterministically.
-`Proceed` still requires an authenticated-browser retest showing exactly 32
-ordered messages without stale or nested content duplication while genuine
-visible branch ambiguity continues to produce `partial`.
+Current recommendation: **Revise.** Structural reconciliation passed live, and
+the stale-root escape is reproduced and corrected deterministically. `Proceed`
+still requires the authenticated 36-message procedure above to pass with exact
+counts/ordinals, no stale assistant representation, ordered canaries, preview
+equal to saved content, zero conflicts, `completed`, `reachable`, and successful
+restoration.
 
 ## Alternatives
 
 | Strategy | Assessment |
 | --- | --- |
 | Currently loaded DOM capture | Implemented and truthful; insufficient for long virtualized conversations |
-| Explicit scrolling and window reconciliation | Structural reconciliation passed a 32-message live retest; DOM ownership fidelity correction still requires retest |
+| Explicit scrolling and window reconciliation | Structural reconciliation passed live; selection-before-serialization and final-sequence invariants still require the 36-message retest |
 | Repeated immutable snapshot reconciliation | Preserves history safely but cannot prove omitted middle turns were ever observed |
 | User-provided ChatGPT export/import | Strong fallback when an authorized export contains the needed active branch; requires import-format work |
 | User-provided shared or copied transcript | Practical fallback with user-visible scope; fidelity depends on supplied material |

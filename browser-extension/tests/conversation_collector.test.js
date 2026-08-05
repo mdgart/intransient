@@ -141,6 +141,60 @@ test("DOM structure ambiguity downgrades an otherwise connected result", async (
   assert.equal(result.domStructureConflictCount > 0, true);
 });
 
+test("emitted-sequence invariant failure downgrades reachable coverage", async () => {
+  const { environment } = virtualEnvironment(messages(4));
+  const result = await collector.collectReachable(environment);
+  const invalid = collector.emptySequenceDiagnostics();
+  invalid.valid = false;
+  invalid.uniqueReconciledIdCount = 4;
+  invalid.finalMessageArrayCount = 4;
+  invalid.declaredMessageCount = 4;
+  invalid.transcriptSectionCount = 5;
+  invalid.computedRoleCounts = { user: 2, assistant: 2, other: 0 };
+  invalid.transcriptRoleHeadingCounts = { user: 2, assistant: 3, other: 0 };
+  invalid.invariantFailureCategoryCounts["transcript-section-mismatch"] = 1;
+  invalid.invariantFailureCategoryCounts["transcript-role-heading-mismatch"] = 1;
+  invalid.invariantFailureCategoryCounts["emitted-sequence-mismatch"] = 1;
+
+  collector.applySequenceValidation(result, invalid);
+
+  assert.equal(result.stopReason, "transcript-section-mismatch");
+  assert.equal(result.coverage.completenessStatus, "partial");
+  assert.equal(result.coverage.completenessBasis, "transcript-section-mismatch");
+  const publicResult = collector.publicResult(result, "adapter-test", 100, "preview");
+  assert.equal(publicResult.summary.completenessStatus, "partial");
+  assert.equal(publicResult.summary.stopReason, "transcript-section-mismatch");
+  assert.equal(publicResult.requiresConfirmation, true);
+});
+
+test("embedded transcript wrapper headings force an explicit partial result", async () => {
+  const { environment } = virtualEnvironment(messages(2));
+  const result = await collector.collectReachable(environment);
+  const invalid = collector.emptySequenceDiagnostics();
+  invalid.valid = false;
+  invalid.uniqueReconciledIdCount = 2;
+  invalid.finalMessageArrayCount = 2;
+  invalid.declaredMessageCount = 2;
+  invalid.generatedTranscriptSectionCount = 2;
+  invalid.transcriptSectionCount = 3;
+  invalid.embeddedTranscriptWrapperHeadingCount = 1;
+  invalid.computedRoleCounts = { user: 1, assistant: 1, other: 0 };
+  invalid.generatedTranscriptRoleHeadingCounts = { user: 1, assistant: 1, other: 0 };
+  invalid.transcriptRoleHeadingCounts = { user: 1, assistant: 2, other: 0 };
+  invalid.invariantFailureCategoryCounts["embedded-transcript-wrapper-heading"] = 1;
+  invalid.invariantFailureCategoryCounts["transcript-section-mismatch"] = 1;
+  invalid.invariantFailureCategoryCounts["transcript-role-heading-mismatch"] = 1;
+  invalid.invariantFailureCategoryCounts["emitted-sequence-mismatch"] = 1;
+
+  collector.applySequenceValidation(result, invalid);
+
+  assert.equal(result.stopReason, "embedded-transcript-wrapper-heading");
+  assert.equal(result.coverage.completenessStatus, "partial");
+  const diagnostic = collector.diagnostic(result, "adapter-test", result.limits);
+  assert.equal(diagnostic.embeddedTranscriptWrapperHeadingCount, 1);
+  assert.equal(JSON.stringify(diagnostic).includes("Synthetic message"), false);
+});
+
 test("new messages arriving during a bottom-origin collection are detected", async () => {
   const { environment } = virtualEnvironment(messages(12), {
     windowSize: 4,
@@ -163,6 +217,7 @@ test("cancellation, timeout, iteration, no-progress, and detachment limits stop 
   );
   assert.equal(cancelled.stopReason, "cancelled");
   assert.equal(cancellation.state.position, cancellation.state.originalPosition);
+  assert.equal(collector.peekPending(), null);
 
   const timeout = virtualEnvironment(messages(20), { windowSize: 4, waitAdvanceMs: 10 });
   assert.equal(
@@ -245,6 +300,13 @@ test("privacy diagnostics exclude content, IDs, titles, URLs, tokens, paths, and
     },
   });
   const result = await collector.collectReachable(environment);
+  result.sequenceDiagnostics = {
+    ...collector.emptySequenceDiagnostics(),
+    invariantFailureCategoryCounts: {
+      "emitted-sequence-mismatch": 0,
+      "message-private-canary-id": 999,
+    },
+  };
   const diagnostic = collector.diagnostic(result, "adapter-test", result.limits);
   const serialized = JSON.stringify(diagnostic);
   const unsafeSource = JSON.stringify(result.reconciliation);
@@ -270,6 +332,13 @@ test("privacy diagnostics exclude content, IDs, titles, URLs, tokens, paths, and
   );
   assert.equal(typeof diagnostic.scrollRestorationStatus, "string");
   assert.equal(diagnostic.domStructureCategoryCounts["semantic-containers-observed"] > 0, true);
+  assert.equal(typeof diagnostic.uniqueReconciledIdCount, "number");
+  assert.equal(typeof diagnostic.finalMessageArrayCount, "number");
+  assert.equal(typeof diagnostic.transcriptSectionCount, "number");
+  assert.equal(typeof diagnostic.transcriptRoleHeadingCounts, "object");
+  assert.equal(typeof diagnostic.unbalancedMessageMarkdownFenceCount, "number");
+  assert.equal(typeof diagnostic.sequenceInvariantCategoryCounts, "object");
+  assert.equal(Object.hasOwn(diagnostic.sequenceInvariantCategoryCounts, "message-private-canary-id"), false);
 });
 
 test("bounded transcript preview is local content outside privacy-safe diagnostics", () => {

@@ -27,9 +27,9 @@ const view = {
     elements.collect.disabled = state.kind !== "ready";
     elements.saveCollection.hidden = state.kind !== "collection-preview";
     elements.saveCollection.disabled = !state.saveEnabled;
-    elements.saveCollection.textContent = state.partial
-      ? "Save partial snapshot anyway"
-      : "Save collected snapshot";
+    elements.saveCollection.textContent =
+      state.saveLabel ||
+      (state.partial ? "Save partial snapshot anyway" : "Save collected snapshot");
     elements.cancelCollection.hidden = !["collecting", "collection-preview"].includes(state.kind);
     elements.coverage.hidden = !state.collectionSummary;
     elements.coverage.textContent = state.collectionSummary
