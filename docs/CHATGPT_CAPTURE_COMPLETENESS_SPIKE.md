@@ -3,13 +3,17 @@
 ## Status and finding
 
 This is an experimental, developer-installed workflow. It is not production
-ready. A retained authenticated DOM snapshot corrected the diagnosis of the
-latest 36-message run. The page contained 36 real stable message records—18
-user and 18 assistant—and the apparent second Assistant 15 was a literal copied
-Markdown heading inside User 16, not another message node or stale branch. The
-`dom-structure-conflict` was a false positive from reparsing transcript body
-text as generated wrapper structure. The serializer-bookkeeping correction
-still requires an authenticated-browser retest.
+ready. A retained authenticated DOM snapshot corrected the diagnosis of one
+36-message run. The page contained 36 real stable message records—18 user and
+18 assistant—and the apparent second Assistant 15 was a literal copied Markdown
+heading inside User 16, not another message node or stale branch. The next
+authenticated run passed the finalized-array, reconciliation, serializer,
+preview/save, boundary, and scroll-restoration checks. Its remaining false
+`dom-structure-conflict` was an accounting error: all 77 purported conflicts
+were deterministic selections that also reported 77 safely ignored
+lower-priority content roots. Resolved root competition and unresolved root
+ambiguity are now classified separately. This correction still requires an
+authenticated-browser retest.
 
 The first real Intransient dogfood run completed the full capture, distillation,
 human-review, confirmation, and search path. Its source nevertheless contained
@@ -69,20 +73,38 @@ contained a copied transcript wrapper heading. There was no extra assistant
 message between User 16 and Assistant 16, and extraction had correctly produced
 36 unique records.
 
-The false conflict came from the final Markdown framing audit. It scanned every
+The earlier false conflict came from the final Markdown framing audit. It scanned every
 line for wrapper-looking headings, so arbitrary source text could be mistaken
 for a generated section. Message bodies may contain copied transcripts,
 headings, examples, blockquotes, lists, code fences, or unmatched-looking
 format strings. They are opaque source content and cannot safely be parsed to
 infer transcript structure.
 
+The same authenticated conversation was then retested on the corrected
+serializer build. It again produced exactly 36 unique messages (18 user, 18
+assistant, zero other), found stable IDs, reached both boundaries, formed one
+connected component, restored the same visible message, and preserved the
+copied heading inside User 16. Reconciliation conflicts and every final-sequence
+and serializer invariant were zero; preview and saved bytes were equal. It was
+still marked `partial` only because `domStructureConflictCount` was 77.
+
+Those 77 events had an exact one-to-one counterpart in
+`lower-priority-content-roots-ignored`. There were zero ambiguous stable owners,
+stable-owner role conflicts, stable-owner content conflicts, distinct DOM owners
+sharing an ID, inactive-branch uncertainties, reconciliation conflicts, or
+sequence conflicts. The adapter had incremented a generic visible-root conflict
+as soon as multiple distinct candidates were observed, before its existing
+priority step selected one and ignored the lower-priority alternatives. The
+finalized transcript was already correct. This established that the remaining
+failure was conflict accounting, not extraction fidelity.
+
 The earlier DOM work remains necessary: authoritative roots must still be
 selected, hidden/accessibility/inactive branches pruned, and writing-block
 headers and controls excluded while repeated content-bearing prose is
 preserved. Those DOM concerns are now kept separate from serializer structure.
-Privacy-safe aggregate DOM and serializer diagnostics will distinguish genuine
-ownership, reconciliation, and emission failures on the next live run without
-retaining DOM, IDs, or content.
+Privacy-safe aggregate DOM and serializer diagnostics now distinguish resolved
+root selection from genuine ownership, reconciliation, and emission failures
+without retaining DOM, IDs, or content.
 
 ## Experimental collector
 
@@ -150,6 +172,25 @@ excluding candidate branches outside that path. An explicit semantic boundary
 also prunes nested message subtrees. This prevents a root called ignored from
 already being present inside retained Markdown.
 
+The terminal root on a surviving leaf path is selected by an explicit fixed
+priority, highest first:
+
+1. `[data-writing-block-content]`;
+2. `[data-message-content]`;
+3. `.markdown`; and
+4. visible `[class~="whitespace-pre-wrap"]` plain text.
+
+Multiple visible candidates are first recorded as
+`multiple-visible-content-roots-observed`. If one candidate has strictly higher
+priority, it is the authoritative root; the choice increments
+`resolved-content-root-selections`, and distinct alternatives increment
+`lower-priority-content-roots-ignored`. Equivalent serialized representations
+inside the same DOM owner may collapse at this selection boundary, but content
+is never used to deduplicate final message records or distinct stable IDs.
+Incompatible candidates tied at the best priority increment
+`unresolved-visible-content-root-conflicts`; the first node in DOM order does not
+turn that unsafe choice into a resolved one.
+
 ChatGPT writing-block shells are handled structurally. The authoritative
 content-bearing body is serialized, while sticky headers, toolbars,
 Edit/Copy/Send/Open-in-app controls, accessibility copies, and presentation
@@ -159,10 +200,11 @@ similar text in another turn is never treated as duplicate evidence by itself.
 Each actual DOM owner produces at most one record. Exact role/content
 representations collapse first inside that owner and then across distinct DOM
 owners carrying the same stable ID. The diagnostics distinguish actual owner
-nodes from stable-ID cardinality. Conflicting visible roots or owner
+nodes from stable-ID cardinality. Equal-authority incompatible roots or owner
 representations retain a categorical conflict while only one deterministic
 record reaches the window; they never become two records with the same stable
-ID.
+ID. Strictly lower-priority roots are resolved observations and do not make an
+otherwise valid collection partial.
 
 A repeated stable ID with changed role or normalized content remains a failure.
 Two stable IDs are never collapsed merely because their text matches.
@@ -273,8 +315,23 @@ actual DOM owners, stable identities, duplicate candidates per owner, distinct
 DOM owners sharing a stable ID, nested semantic observations/subtrees, ignored
 hidden/accessibility/inactive candidates, ancestor content shells, nested and
 selected roots, exact same-DOM-owner collapses, exact cross-owner/same-ID
-collapses, ambiguous visible roots/owners, and same-owner role/content
-conflicts.
+collapses, multiple visible root observations, resolved root selections,
+lower-priority roots ignored, unresolved visible-root conflicts, ambiguous
+stable owners, and stable-owner role/content conflicts.
+
+`domStructureConflictCount` is derived by one fixed classifier from only:
+
+* `unresolved-visible-content-root-conflicts`;
+* `ambiguous-stable-message-owners`;
+* `stable-owner-role-conflicts`; and
+* `stable-owner-content-conflicts`.
+
+Reconciliation retains its separate branch, mutation, ordering, and cycle
+failures. Observation counters—including multiple candidates, resolved
+selections, lower-priority roots, ancestor shells, nested roots, hidden roots,
+and writing-block chrome—cannot become fatal merely because they are added to
+diagnostics. A separate fixed conflict-category map makes the fatal derivation
+auditable in the popup diagnostic.
 
 Final-sequence diagnostics contain only the unique reconciled-ID count, final
 array count, declared message count, finalized role counts, serializer message,
@@ -329,8 +386,8 @@ known phrases near the beginning, middle, and end.
 1. Record the loaded-message count and current scroll position.
 2. Run **Collect reachable conversation (Experimental)**.
 3. Require stable IDs, top and bottom reached, one connected component, zero
-   reconciliation conflicts, zero DOM conflicts, stop reason `completed`, and
-   completeness `reachable`.
+   reconciliation conflicts, zero unresolved visible-root conflicts, zero fatal
+   DOM conflicts, stop reason `completed`, and completeness `reachable`.
 4. Require exactly 36 final messages: 18 user, 18 assistant, zero other.
 5. In diagnostics, require unique reconciled ID count, final array count,
    declared count, serializer message count, wrapper event count, and body event
@@ -353,7 +410,11 @@ known phrases near the beginning, middle, and end.
 11. Record all aggregate DOM ownership/root categories, especially actual owner
     count, stable identity count, duplicate owner candidates, distinct DOM
     owners sharing an ID, ancestor shells, nested semantic subtrees, inactive/
-    hidden roots, selected roots, and ambiguities.
+    hidden roots, selected roots, `multiple-visible-content-roots-observed`,
+    `resolved-content-root-selections`,
+    `lower-priority-content-roots-ignored`, and
+    `unresolved-visible-content-root-conflicts`. Resolved selections may be
+    nonzero; the unresolved and fixed fatal category counts must all be zero.
 12. Search diagnostics for phrases, IDs, title, URL, tokens, paths, selectors,
     and other content canaries; none may appear.
 13. Start again, cancel, and verify no pending or stored source is created.
@@ -361,10 +422,10 @@ known phrases near the beginning, middle, and end.
 15. Add a message, repeat, and verify a new immutable snapshot with the same
     external conversation ID.
 
-The structural reconciliation corrections passed live, and the retained DOM
-proved the 36-record extraction itself was correct. Repeat this complete
-procedure after reloading the serializer-bookkeeping correction; synthetic
-evidence alone does not authorize `Proceed`.
+The structural reconciliation and serializer corrections passed live, and the
+retained DOM proved the 36-record extraction itself was correct. Repeat this
+complete procedure after reloading the root-conflict-accounting correction;
+synthetic evidence alone does not authorize `Proceed`.
 
 ## Success and failure criteria
 
@@ -378,20 +439,23 @@ detachment, ordering, or privacy problems. Stop this strategy if stable identity
 or overlapping windows are not exposed reliably enough to distinguish gaps and
 duplicates.
 
-Current recommendation: **Revise.** Structural reconciliation passed live, and
-the retained DOM corrected the stale-assistant diagnosis. The content-based
-wrapper audit has been replaced deterministically, but `Proceed` still requires
-the authenticated 36-message procedure above to pass with exact
-counts/ordinals, the copied heading preserved inside User 16, ordered canaries,
-preview equal to saved content, zero genuine conflicts, `completed`,
-`reachable`, and successful restoration.
+Current recommendation: **Revise.** Structural reconciliation, final-sequence
+bookkeeping, preview/save identity, and restoration passed in the latest live
+run, and the retained DOM corrected the stale-assistant diagnosis. The remaining
+77 false conflicts were resolved priority decisions, not unsafe roots. `Proceed`
+still requires the authenticated 36-message procedure above to pass after this
+accounting correction with exact counts/ordinals, the copied heading preserved
+inside User 16, ordered canaries, preview equal to saved content, resolved root
+selections allowed, zero unresolved or other fatal conflicts, `completed`, and
+`reachable`. Cancellation must save nothing; an unchanged retry must be
+idempotent; adding a turn must create a new immutable snapshot.
 
 ## Alternatives
 
 | Strategy | Assessment |
 | --- | --- |
 | Currently loaded DOM capture | Implemented and truthful; insufficient for long virtualized conversations |
-| Explicit scrolling and window reconciliation | Structural reconciliation passed live; serializer bookkeeping still requires the 36-message retest |
+| Explicit scrolling and window reconciliation | Structural reconciliation and serializer bookkeeping passed live; corrected resolved-root accounting requires the 36-message retest |
 | Repeated immutable snapshot reconciliation | Preserves history safely but cannot prove omitted middle turns were ever observed |
 | User-provided ChatGPT export/import | Strong fallback when an authorized export contains the needed active branch; requires import-format work |
 | User-provided shared or copied transcript | Practical fallback with user-visible scope; fidelity depends on supplied material |

@@ -96,15 +96,18 @@ scrollable unsaved Markdown transcript preview before a separate save action.
 The reconciler treats repeated observations idempotently, removes only proven
 transitive ordering shortcuts before branch checks, and reports privacy-safe
 conflict categories. Its structural correction passed live, but a later
-36-message run exposed a false structural conflict. A retained authenticated DOM
-snapshot corrected the earlier diagnosis: User 16 contained a copied Markdown
-heading that looked like an Assistant 15 wrapper, while the DOM held exactly 36
-real stable message records. Message bodies are now treated as opaque source
-content. The adapter validates one frozen final sequence through serializer
+36-message run exposed two successive false structural diagnoses. A retained
+authenticated DOM snapshot established that User 16 contained a copied Markdown
+heading that looked like an Assistant 15 wrapper while the DOM held exactly 36
+real stable message records. The next authenticated run passed all message,
+reconciliation, serializer, preview/save, boundary, and restoration checks, but
+still reported 77 DOM conflicts: every one corresponded to a deterministically
+ignored lower-priority content root. Message bodies are now opaque source
+content, and resolved root competition is an observation rather than a failure.
+Only incompatible equal-authority roots or stable-owner disagreements are
+fatal. The adapter validates one frozen final sequence through serializer
 events—message index, role, ordinal, wrapper count, and body count—without
-reparsing emitted Markdown. It still selects authoritative content roots,
-excludes writing-block controls and presentation chrome, and preserves genuine
-DOM/reconciliation conflicts. This correction still requires the
+reparsing emitted Markdown. This accounting correction still requires the
 documented [authenticated-browser retest](docs/CHATGPT_CAPTURE_COMPLETENESS_SPIKE.md#manual-authenticated-browser-procedure);
 synthetic tests do not establish provider completeness.
 

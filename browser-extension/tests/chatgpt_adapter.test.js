@@ -10,6 +10,7 @@ const collector = require("../lib/conversation_collector.js");
 const registry = require("../lib/adapter_registry.js");
 const transport = require("../lib/transport.js");
 const reconciliation = require("../lib/window_reconciliation.js");
+const { collectionPreviewState } = require("../lib/popup_controller.js");
 const { parseFixture } = require("./dom_fixture.js");
 
 const FIXTURE = path.join(__dirname, "fixtures/chatgpt-conversation.html");
@@ -20,6 +21,11 @@ const DUPLICATE_CONTAINER_FIXTURE = path.join(
   "fixtures/chatgpt-duplicate-semantic-containers.html",
 );
 const DOM_OWNERSHIP_FIXTURE = path.join(__dirname, "fixtures/chatgpt-dom-ownership.html");
+const DOM_CONFLICTS_FIXTURE = path.join(__dirname, "fixtures/chatgpt-dom-conflicts.html");
+const RESOLVED_ROOT_FIXTURE = path.join(
+  __dirname,
+  "fixtures/chatgpt-resolved-root-competition.html",
+);
 const THIRTY_TWO_MESSAGE_FIXTURE = path.join(
   __dirname,
   "fixtures/chatgpt-32-message-ending.html",
@@ -159,6 +165,40 @@ test("adapter and collector share fixed privacy-safe diagnostic allowlists", () 
   );
 });
 
+test("content-root priority and structured selection outcomes are explicit", () => {
+  assert.deepEqual(
+    adapter.CONTENT_ROOT_PRIORITY_RULES.map((rule) => rule.name),
+    ["writing-block-content", "message-content", "markdown", "visible-plain-text"],
+  );
+  const higher = { priority: 1, markdown: "Authoritative content" };
+  const lower = { priority: 2, markdown: "Lower-priority representation" };
+  const resolved = adapter.selectAuthoritativeContentRoot([lower, higher]);
+  const equivalent = adapter.selectAuthoritativeContentRoot([
+    { priority: 2, markdown: higher.markdown },
+    higher,
+  ]);
+  const conflict = adapter.selectAuthoritativeContentRoot([
+    { priority: 2, markdown: "Equal authority alpha" },
+    { priority: 2, markdown: "Equal authority beta" },
+  ]);
+
+  assert.equal(resolved.status, "resolved");
+  assert.equal(resolved.selectedRoot, higher);
+  assert.equal(resolved.candidateCount, 2);
+  assert.equal(resolved.ignoredLowerPriorityCount, 1);
+  assert.equal(resolved.conflictCategory, null);
+  assert.equal(equivalent.status, "resolved");
+  assert.equal(equivalent.selectedRoot, higher);
+  assert.equal(equivalent.equivalentCandidatesCollapsedCount, 1);
+  assert.equal(equivalent.ignoredLowerPriorityCount, 0);
+  assert.equal(conflict.status, "conflict");
+  assert.equal(conflict.ignoredLowerPriorityCount, 0);
+  assert.equal(
+    conflict.conflictCategory,
+    "unresolved-visible-content-root-conflicts",
+  );
+});
+
 test("collector reconciliation safely collapses exact duplicate semantic containers", () => {
   const window = adapter.extractMessageWindow(parseFixture(DUPLICATE_CONTAINER_FIXTURE));
   const result = reconciliation.reconcileWindows([window.messages]);
@@ -273,8 +313,20 @@ test("conflicting visible content roots remain explicit mutation evidence", asyn
     "Visible data-content branch.",
   );
   assert.equal(
-    window.structureDiagnostics.categoryCounts["ambiguous-visible-content-roots"],
+    window.structureDiagnostics.categoryCounts[
+      "multiple-visible-content-roots-observed"
+    ],
+    3,
+  );
+  assert.equal(
+    window.structureDiagnostics.categoryCounts["resolved-content-root-selections"],
     2,
+  );
+  assert.equal(
+    window.structureDiagnostics.categoryCounts[
+      "unresolved-visible-content-root-conflicts"
+    ],
+    1,
   );
   assert.equal(
     window.structureDiagnostics.categoryCounts["lower-priority-content-roots-ignored"],
@@ -283,6 +335,12 @@ test("conflicting visible content roots remain explicit mutation evidence", asyn
   assert.equal(
     window.structureDiagnostics.categoryCounts["stable-owner-content-conflicts"],
     0,
+  );
+  assert.equal(
+    collector.classifyDomStructureCategories(
+      window.structureDiagnostics.categoryCounts,
+    ).conflictCount,
+    1,
   );
 
   const environment = {
@@ -311,7 +369,12 @@ test("conflicting visible content roots remain explicit mutation evidence", asyn
   assert.equal(result.stopReason, "dom-structure-conflict");
   assert.equal(result.coverage.completenessStatus, "partial");
   assert.equal(result.domStructureConflictCount > 0, true);
-  assert.equal(diagnostic.domStructureCategoryCounts["ambiguous-visible-content-roots"] > 0, true);
+  assert.equal(
+    diagnostic.domStructureConflictCategoryCounts[
+      "unresolved-visible-content-root-conflicts"
+    ] > 0,
+    true,
+  );
   for (const forbidden of [
     "Visible branch alpha",
     "Visible branch beta",
@@ -320,6 +383,155 @@ test("conflicting visible content roots remain explicit mutation evidence", asyn
   ]) {
     assert.equal(serialized.includes(forbidden), false);
   }
+});
+
+test("lower-priority visible roots are resolved deterministically without a conflict", async () => {
+  const window = adapter.extractMessageWindow(parseFixture(RESOLVED_ROOT_FIXTURE));
+
+  assert.deepEqual(
+    window.messages.map(({ stableId, markdown }) => ({ stableId, markdown })),
+    [
+      { stableId: "resolved-user-1", markdown: "Authoritative user one." },
+      {
+        stableId: "resolved-assistant-1",
+        markdown: "Authoritative assistant one.",
+      },
+      { stableId: "resolved-user-2", markdown: "Authoritative user two." },
+      {
+        stableId: "resolved-assistant-2",
+        markdown: "Authoritative assistant two.",
+      },
+    ],
+  );
+  assert.equal(
+    window.structureDiagnostics.categoryCounts[
+      "multiple-visible-content-roots-observed"
+    ],
+    4,
+  );
+  assert.equal(
+    window.structureDiagnostics.categoryCounts["resolved-content-root-selections"],
+    4,
+  );
+  assert.equal(
+    window.structureDiagnostics.categoryCounts["lower-priority-content-roots-ignored"],
+    4,
+  );
+  assert.equal(
+    window.structureDiagnostics.categoryCounts[
+      "unresolved-visible-content-root-conflicts"
+    ],
+    0,
+  );
+  assert.equal(
+    collector.classifyDomStructureCategories(
+      window.structureDiagnostics.categoryCounts,
+    ).conflictCount,
+    0,
+  );
+  assert.doesNotMatch(
+    window.messages.map((message) => message.markdown).join("\n"),
+    /Lower-priority/,
+  );
+
+  const environment = {
+    attached: () => true,
+    atTop: () => true,
+    atBottom: () => true,
+    cancelled: () => false,
+    now: () => 0,
+    position: () => 0,
+    restorationState: () => ({
+      anchorKey: "resolved-root-anchor",
+      anchorOffset: 0,
+      atTop: true,
+      atBottom: true,
+      scrollTop: 0,
+    }),
+    restore: () => undefined,
+    scroll: () => undefined,
+    snapshot: () => window,
+    wait: async () => undefined,
+  };
+  const collected = await collector.collectReachable(environment, {
+    restorationSettleMs: 0,
+  });
+
+  assert.equal(collected.stopReason, "completed");
+  assert.equal(collected.coverage.completenessStatus, "reachable");
+  assert.equal(collected.domStructureConflictCount, 0);
+  assert.equal(
+    collected.domStructureCategoryCounts["resolved-content-root-selections"] >= 4,
+    true,
+  );
+});
+
+test("equal-authority roots and stable-owner conflicts remain fatal and require partial save", async () => {
+  const window = adapter.extractMessageWindow(parseFixture(DOM_CONFLICTS_FIXTURE));
+  const classification = collector.classifyDomStructureCategories(
+    window.structureDiagnostics.categoryCounts,
+  );
+
+  assert.equal(
+    window.structureDiagnostics.categoryCounts[
+      "unresolved-visible-content-root-conflicts"
+    ],
+    2,
+  );
+  assert.equal(
+    window.structureDiagnostics.categoryCounts["ambiguous-stable-message-owners"],
+    3,
+  );
+  assert.equal(
+    window.structureDiagnostics.categoryCounts["stable-owner-role-conflicts"],
+    1,
+  );
+  assert.equal(
+    window.structureDiagnostics.categoryCounts["stable-owner-content-conflicts"],
+    2,
+  );
+  assert.equal(
+    window.structureDiagnostics.categoryCounts["distinct-dom-owners-sharing-stable-id"],
+    1,
+  );
+  assert.equal(classification.conflictCount, 8);
+  assert.equal(classification.hasFatalConflict, true);
+
+  const environment = {
+    attached: () => true,
+    atTop: () => true,
+    atBottom: () => true,
+    cancelled: () => false,
+    now: () => 0,
+    position: () => 0,
+    restorationState: () => ({
+      anchorKey: "conflict-anchor",
+      anchorOffset: 0,
+      atTop: true,
+      atBottom: true,
+      scrollTop: 0,
+    }),
+    restore: () => undefined,
+    scroll: () => undefined,
+    snapshot: () => window,
+    wait: async () => undefined,
+  };
+  const collected = await collector.collectReachable(environment, {
+    restorationSettleMs: 0,
+  });
+  const publicResult = collector.publicResult(
+    collected,
+    adapter.ADAPTER_VERSION,
+    128,
+    "Synthetic partial transcript",
+  );
+  const preview = collectionPreviewState(publicResult);
+
+  assert.equal(collected.stopReason, "dom-structure-conflict");
+  assert.equal(collected.coverage.completenessStatus, "partial");
+  assert.equal(preview.partial, true);
+  assert.equal(preview.saveLabel, "Save partial snapshot anyway");
+  assert.notEqual(preview.saveLabel, "Save collected snapshot");
 });
 
 test("copied wrapper heading remains inside User 16 without creating a DOM conflict", async () => {
@@ -334,7 +546,12 @@ test("copied wrapper heading remains inside User 16 without creating a DOM confl
   assert.equal(window.messages.length, 8);
   assert.deepEqual(reconciled.roleCounts, { user: 4, assistant: 4, other: 0 });
   assert.equal(reconciled.conflictCount, 0);
-  assert.equal(window.structureDiagnostics.conflictCount, 0);
+  assert.equal(
+    collector.classifyDomStructureCategories(
+      window.structureDiagnostics.categoryCounts,
+    ).conflictCount,
+    0,
+  );
   assert.equal(finalized.sequenceDiagnostics.valid, true);
   assert.equal(finalized.renderManifest.events.length, 8);
   assert.deepEqual(
@@ -350,6 +567,21 @@ test("copied wrapper heading remains inside User 16 without creating a DOM confl
   assert.match(window.messages[2].markdown, /## Assistant 15/);
   assert.match(finalized.transcript, /## User 2[\s\S]+## Assistant 15[\s\S]+## Assistant 2/);
   assert.doesNotMatch(finalized.transcript, /Writing block|Edit|Copy|Send|Open in app/);
+  assert.doesNotMatch(finalized.transcript, /Lower-priority writing-block layout copy/);
+  assert.equal(
+    window.structureDiagnostics.categoryCounts["resolved-content-root-selections"],
+    1,
+  );
+  assert.equal(
+    window.structureDiagnostics.categoryCounts["lower-priority-content-roots-ignored"],
+    1,
+  );
+  assert.equal(
+    window.structureDiagnostics.categoryCounts[
+      "unresolved-visible-content-root-conflicts"
+    ],
+    0,
+  );
   assert.equal(
     window.structureDiagnostics.categoryCounts[
       "writing-block-presentation-subtrees-ignored"
@@ -403,7 +635,12 @@ test("full 36-message copied-heading case remains one valid finalized sequence",
   assert.equal(reconciled.messages.length, 36);
   assert.deepEqual(reconciled.roleCounts, { user: 18, assistant: 18, other: 0 });
   assert.equal(reconciled.conflictCount, 0);
-  assert.equal(window.structureDiagnostics.conflictCount, 0);
+  assert.equal(
+    collector.classifyDomStructureCategories(
+      window.structureDiagnostics.categoryCounts,
+    ).conflictCount,
+    0,
+  );
   assert.equal(finalized.sequenceDiagnostics.valid, true);
   assert.equal(finalized.renderManifest.messageCount, 36);
   assert.equal(finalized.renderManifest.wrapperEventCount, 36);
@@ -423,8 +660,6 @@ test("full 36-message copied-heading case remains one valid finalized sequence",
     finalized.transcript,
     /## User 15[\s\S]+## Assistant 15[\s\S]+## User 16[\s\S]+## Assistant 16[\s\S]+## User 17[\s\S]+## Assistant 17[\s\S]+## User 18[\s\S]+## Assistant 18/,
   );
-  assert.equal(window.structureDiagnostics.conflictCount, 0);
-
   const environment = {
     attached: () => true,
     atTop: () => true,

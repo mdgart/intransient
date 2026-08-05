@@ -137,15 +137,33 @@ preferred, and nested semantic subtrees are pruned at the serializer boundary.
 Writing-block content bodies remain content-bearing roots, while sticky
 headers, toolbars, Edit/Copy/Send/Open-in-app controls, accessibility copies,
 and presentation chrome are excluded structurally.
+
+After visibility, branch, ownership, and leaf-path filtering, terminal content
+roots use this explicit precedence from highest to lowest:
+
+1. `[data-writing-block-content]`;
+2. `[data-message-content]`;
+3. `.markdown`; and
+4. visible `[class~="whitespace-pre-wrap"]` plain text.
+
+The outermost shell on the winning leaf path is serialized so unique legitimate
+ancestor prose is retained without admitting sibling candidate branches.
+Multiple distinct candidates are an observation, not automatically an
+ambiguity. One strictly higher-priority candidate produces a resolved selection
+and the alternatives increment `lower-priority-content-roots-ignored`.
+Incompatible candidates tied at the best priority remain an
+`unresolved-visible-content-root-conflicts` failure; DOM order is never treated
+as authority.
+
 One DOM owner emits at most one record. Exact duplicates collapse only inside
 one stable message identity; distinct stable IDs remain distinct even when
-their text matches. Conflicting visible roots or owner representations remain
-explicit DOM conflicts and produce partial coverage. It never deduplicates
-paragraphs inside the selected root, so intentional repeated prose remains. Code
-language labels become Markdown fence identifiers; visible labels, copy
-buttons, and other code-block controls are excluded from code bodies. The
-adapter also excludes navigation, menus, buttons, feedback controls, and
-unrelated page text. It strips URL query strings/fragments and sanitizes
+their text matches. Equal-priority incompatible roots and conflicting owner
+representations remain explicit DOM conflicts and produce partial coverage. It
+never deduplicates paragraphs inside the selected root, so intentional repeated
+prose remains. Code language labels become Markdown fence identifiers; visible
+labels, copy buttons, and other code-block controls are excluded from code
+bodies. The adapter also excludes navigation, menus, buttons, feedback controls,
+and unrelated page text. It strips URL query strings/fragments and sanitizes
 generated `.md` names. No generated capture timestamp enters the transcript
 bytes.
 
@@ -182,6 +200,13 @@ when available, with a 32-pixel tolerance for browser layout drift. A changed
 message or boundary position remains a failure. Diagnostics report only
 aggregate reconciliation, DOM-ownership, and final-sequence categories plus
 categorical restoration outcomes, never transcript text or stable IDs.
+DOM diagnostics separately report
+`multiple-visible-content-roots-observed`,
+`resolved-content-root-selections`,
+`lower-priority-content-roots-ignored`, and
+`unresolved-visible-content-root-conflicts`. The fatal DOM count is derived only
+from the last category plus ambiguous stable owners and stable-owner role or
+content conflicts; observation-only counters cannot change completeness.
 
 The existing Capture Envelope model remains authoritative:
 
@@ -207,14 +232,16 @@ selectors reduce but do not eliminate that fragility.
 
 Even a successful experimental result means only **reachable active branch
 collected**. It does not prove a provider-complete export. The transitive-edge
-correction passed authenticated testing. A subsequent 36-message run reported
-18 user and 18 assistant records, stable IDs, both boundaries, and one
-component, but was downgraded by a DOM-structure conflict. A retained
-authenticated DOM snapshot corrected the earlier stale-message diagnosis: the
-apparent second Assistant 15 was a literal copied Markdown heading inside User
-16, not another message node. Transcript bodies cannot safely be reparsed as
-wrappers. The serializer-bookkeeping correction still requires the documented
-authenticated-browser retest.
+correction passed authenticated testing. A retained authenticated DOM snapshot
+then corrected the stale-message diagnosis in a 36-message run: the apparent
+second Assistant 15 was a literal copied Markdown heading inside User 16, not
+another message node. On the next authenticated run, all 36 records (18 user and
+18 assistant), stable IDs, boundaries, reconciliation, serializer invariants,
+preview/save equality, and scroll restoration passed. The sole false partial
+was an exact 77-to-77 accounting error: 77 safely ignored lower-priority roots
+were also labeled as 77 DOM conflicts. Resolved selection and unresolved
+equal-authority conflict are now separate categories. The accounting correction
+still requires the documented authenticated-browser retest.
 
 If connection testing fails:
 

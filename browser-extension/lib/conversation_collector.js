@@ -47,11 +47,19 @@
     "lower-priority-content-roots-ignored",
     "duplicate-content-roots-collapsed",
     "selected-content-roots-observed",
-    "ambiguous-visible-content-roots",
+    "multiple-visible-content-roots-observed",
+    "resolved-content-root-selections",
+    "unresolved-visible-content-root-conflicts",
     "ambiguous-stable-message-owners",
     "stable-owner-role-conflicts",
     "stable-owner-content-conflicts",
     "writing-block-presentation-subtrees-ignored",
+  ]);
+  const DOM_FATAL_CONFLICT_CATEGORY_NAMES = Object.freeze([
+    "unresolved-visible-content-root-conflicts",
+    "ambiguous-stable-message-owners",
+    "stable-owner-role-conflicts",
+    "stable-owner-content-conflicts",
   ]);
   const SEQUENCE_INVARIANT_CATEGORY_NAMES = Object.freeze([
     "duplicate-stable-message",
@@ -84,6 +92,24 @@
       assistant: Number(value?.assistant || 0),
       other: Number(value?.other || 0),
     };
+  }
+
+  function classifyDomStructureCategories(categoryCounts = {}) {
+    const conflictCategoryCounts = Object.fromEntries(
+      DOM_FATAL_CONFLICT_CATEGORY_NAMES.map((category) => {
+        const observed = Number(categoryCounts?.[category] || 0);
+        return [category, Number.isFinite(observed) ? Math.max(0, observed) : 0];
+      }),
+    );
+    const conflictCount = Object.values(conflictCategoryCounts).reduce(
+      (total, count) => total + count,
+      0,
+    );
+    return Object.freeze({
+      conflictCount,
+      conflictCategoryCounts: Object.freeze(conflictCategoryCounts),
+      hasFatalConflict: conflictCount > 0,
+    });
   }
 
   function emptySequenceDiagnostics() {
@@ -225,6 +251,9 @@
       conflictCount: result.reconciliation.conflictCount,
       reconciliationCategoryCounts: { ...result.reconciliation.categoryCounts },
       domStructureConflictCount: result.domStructureConflictCount,
+      domStructureConflictCategoryCounts: {
+        ...result.domStructureConflictCategoryCounts,
+      },
       domStructureCategoryCounts: { ...result.domStructureCategoryCounts },
       sequenceInvariantValid: sequence.valid,
       uniqueReconciledIdCount: sequence.uniqueReconciledIdCount,
@@ -316,7 +345,6 @@
     const domStructureCategoryCounts = Object.fromEntries(
       DOM_STRUCTURE_CATEGORY_NAMES.map((name) => [name, 0]),
     );
-    let domStructureConflictCount = 0;
     let iterations = 0;
     let noProgress = 0;
     let reachedTop = false;
@@ -351,7 +379,6 @@
           snapshot.structureDiagnostics?.categoryCounts?.[category] || 0,
         );
       }
-      domStructureConflictCount += Number(snapshot.structureDiagnostics?.conflictCount || 0);
       iterations += 1;
       if (initialTail === null && initialAtBottom) {
         initialTail = snapshot.messages.at(-1)?.stableId || null;
@@ -429,10 +456,13 @@
     }
     if (!scrollRestored && stopReason === "completed") stopReason = "scroll-restore-failed";
     const reconciled = reconciliation.reconcileWindows(windows);
+    const domStructureConflicts = classifyDomStructureCategories(
+      domStructureCategoryCounts,
+    );
     if (stopReason === "completed" && reconciled.cycleDetected) stopReason = "cycle-detected";
     else if (stopReason === "completed" && reconciled.conflictCount > 0) {
       stopReason = "structural-conflict";
-    } else if (stopReason === "completed" && domStructureConflictCount > 0) {
+    } else if (stopReason === "completed" && domStructureConflicts.hasFatalConflict) {
       stopReason = "dom-structure-conflict";
     } else if (stopReason === "completed" && reconciled.connectedComponentCount > 1) {
       stopReason = "observed-gap";
@@ -445,7 +475,9 @@
       elapsedMs: Math.max(0, environment.now() - startedAt),
       scrollRestored,
       scrollRestorationStatus,
-      domStructureConflictCount,
+      domStructureConflictCount: domStructureConflicts.conflictCount,
+      domStructureConflictCategoryCounts:
+        domStructureConflicts.conflictCategoryCounts,
       domStructureCategoryCounts,
       reconciliation: reconciled,
       coverage: coverage(stopReason, reconciled, reachedTop, reachedBottom),
@@ -549,6 +581,8 @@
         scrollRestored: true,
         scrollRestorationStatus: "not-needed",
         domStructureConflictCount: 0,
+        domStructureConflictCategoryCounts:
+          classifyDomStructureCategories().conflictCategoryCounts,
         domStructureCategoryCounts: Object.fromEntries(
           DOM_STRUCTURE_CATEGORY_NAMES.map((name) => [name, 0]),
         ),
@@ -627,10 +661,12 @@
 
   return {
     DEFAULT_LIMITS,
+    DOM_FATAL_CONFLICT_CATEGORY_NAMES,
     DOM_STRUCTURE_CATEGORY_NAMES,
     SEQUENCE_INVARIANT_CATEGORY_NAMES,
     applySequenceValidation,
     cancel,
+    classifyDomStructureCategories,
     collectReachable,
     boundedTranscriptPreview,
     diagnostic,

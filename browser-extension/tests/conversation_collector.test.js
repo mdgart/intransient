@@ -126,11 +126,90 @@ test("active streaming stops collection at an unknown boundary", async () => {
   assert.equal(result.coverage.completenessStatus, "unknown");
 });
 
-test("DOM structure ambiguity downgrades an otherwise connected result", async () => {
+test("only fixed unresolved DOM categories are fatal", () => {
+  const resolved = collector.classifyDomStructureCategories({
+    "multiple-visible-content-roots-observed": 77,
+    "resolved-content-root-selections": 77,
+    "lower-priority-content-roots-ignored": 77,
+    "content-root-candidates-observed": 154,
+    "future-observation-counter": 999,
+  });
+  const conflicted = collector.classifyDomStructureCategories({
+    "multiple-visible-content-roots-observed": 77,
+    "resolved-content-root-selections": 77,
+    "unresolved-visible-content-root-conflicts": 2,
+    "ambiguous-stable-message-owners": 3,
+    "stable-owner-role-conflicts": 4,
+    "stable-owner-content-conflicts": 5,
+  });
+
+  assert.deepEqual(collector.DOM_FATAL_CONFLICT_CATEGORY_NAMES, [
+    "unresolved-visible-content-root-conflicts",
+    "ambiguous-stable-message-owners",
+    "stable-owner-role-conflicts",
+    "stable-owner-content-conflicts",
+  ]);
+  assert.equal(resolved.conflictCount, 0);
+  assert.equal(resolved.hasFatalConflict, false);
+  assert.equal(conflicted.conflictCount, 14);
+  assert.equal(conflicted.hasFatalConflict, true);
+  assert.deepEqual(conflicted.conflictCategoryCounts, {
+    "unresolved-visible-content-root-conflicts": 2,
+    "ambiguous-stable-message-owners": 3,
+    "stable-owner-role-conflicts": 4,
+    "stable-owner-content-conflicts": 5,
+  });
+});
+
+test("resolved root competition remains reachable even with live-equivalent counts", async () => {
+  const { environment } = virtualEnvironment(messages(36), {
+    windowSize: 6,
+    structureDiagnostics: {
+      categoryCounts: {
+        "multiple-visible-content-roots-observed": 77,
+        "resolved-content-root-selections": 77,
+        "lower-priority-content-roots-ignored": 77,
+      },
+    },
+  });
+  const result = await collector.collectReachable(environment);
+
+  assert.equal(result.stopReason, "completed");
+  assert.equal(result.coverage.completenessStatus, "reachable");
+  assert.equal(result.reconciliation.messages.length, 36);
+  assert.deepEqual(
+    result.reconciliation.messages.map((message) => message.stableId),
+    messages(36).map((message) => message.stableId),
+  );
+  assert.equal(result.domStructureConflictCount, 0);
+  assert.equal(
+    result.domStructureCategoryCounts["multiple-visible-content-roots-observed"] >= 77,
+    true,
+  );
+  assert.equal(
+    result.domStructureCategoryCounts["resolved-content-root-selections"] >= 77,
+    true,
+  );
+  assert.equal(
+    result.domStructureCategoryCounts["multiple-visible-content-roots-observed"],
+    result.domStructureCategoryCounts["resolved-content-root-selections"],
+  );
+  assert.equal(
+    result.domStructureCategoryCounts["resolved-content-root-selections"],
+    result.domStructureCategoryCounts["lower-priority-content-roots-ignored"],
+  );
+  assert.equal(
+    result.domStructureCategoryCounts[
+      "unresolved-visible-content-root-conflicts"
+    ],
+    0,
+  );
+});
+
+test("unresolved DOM structure ambiguity downgrades an otherwise connected result", async () => {
   const { environment } = virtualEnvironment(messages(4), {
     structureDiagnostics: {
-      categoryCounts: { "ambiguous-visible-content-roots": 1 },
-      conflictCount: 1,
+      categoryCounts: { "unresolved-visible-content-root-conflicts": 1 },
     },
   });
   const result = await collector.collectReachable(environment);
@@ -139,6 +218,12 @@ test("DOM structure ambiguity downgrades an otherwise connected result", async (
   assert.equal(result.stopReason, "dom-structure-conflict");
   assert.equal(result.coverage.completenessStatus, "partial");
   assert.equal(result.domStructureConflictCount > 0, true);
+  assert.equal(
+    result.domStructureConflictCategoryCounts[
+      "unresolved-visible-content-root-conflicts"
+    ] > 0,
+    true,
+  );
 });
 
 test("serializer invariant failure downgrades reachable coverage", async () => {
@@ -293,7 +378,6 @@ test("privacy diagnostics exclude content, IDs, titles, URLs, tokens, paths, and
         "semantic-containers-observed": 1,
         "message-private-canary-id": 999,
       },
-      conflictCount: 0,
     },
   });
   const result = await collector.collectReachable(environment);
@@ -328,6 +412,11 @@ test("privacy diagnostics exclude content, IDs, titles, URLs, tokens, paths, and
     true,
   );
   assert.equal(typeof diagnostic.scrollRestorationStatus, "string");
+  assert.equal(typeof diagnostic.domStructureConflictCategoryCounts, "object");
+  assert.equal(
+    Object.hasOwn(diagnostic.domStructureConflictCategoryCounts, "message-private-canary-id"),
+    false,
+  );
   assert.equal(diagnostic.domStructureCategoryCounts["semantic-containers-observed"] > 0, true);
   assert.equal(typeof diagnostic.uniqueReconciledIdCount, "number");
   assert.equal(typeof diagnostic.finalMessageArrayCount, "number");

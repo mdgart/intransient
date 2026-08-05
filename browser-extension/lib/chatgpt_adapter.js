@@ -7,14 +7,17 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   "use strict";
 
-  const ADAPTER_VERSION = "chatgpt-dom-v5-experimental";
+  const ADAPTER_VERSION = "chatgpt-dom-v6-experimental";
   const MESSAGE_SELECTOR = "[data-message-author-role]";
-  const CONTENT_SELECTORS = [
-    "[data-writing-block-content]",
-    "[data-message-content]",
-    ".markdown",
-    '[class~="whitespace-pre-wrap"]',
-  ];
+  const CONTENT_ROOT_PRIORITY_RULES = Object.freeze([
+    Object.freeze({ name: "writing-block-content", selector: "[data-writing-block-content]" }),
+    Object.freeze({ name: "message-content", selector: "[data-message-content]" }),
+    Object.freeze({ name: "markdown", selector: ".markdown" }),
+    Object.freeze({
+      name: "visible-plain-text",
+      selector: '[class~="whitespace-pre-wrap"]',
+    }),
+  ]);
   const SKIPPED_TAGS = new Set([
     "BUTTON",
     "FORM",
@@ -55,7 +58,9 @@
     "lower-priority-content-roots-ignored",
     "duplicate-content-roots-collapsed",
     "selected-content-roots-observed",
-    "ambiguous-visible-content-roots",
+    "multiple-visible-content-roots-observed",
+    "resolved-content-root-selections",
+    "unresolved-visible-content-root-conflicts",
     "ambiguous-stable-message-owners",
     "stable-owner-role-conflicts",
     "stable-owner-content-conflicts",
@@ -81,17 +86,11 @@
   function structureDiagnostics() {
     return {
       categoryCounts: Object.fromEntries(STRUCTURE_CATEGORY_NAMES.map((name) => [name, 0])),
-      conflictCount: 0,
     };
   }
 
   function observeStructure(diagnostics, category, count = 1) {
     diagnostics.categoryCounts[category] += count;
-  }
-
-  function conflictStructure(diagnostics, category) {
-    diagnostics.categoryCounts[category] += 1;
-    diagnostics.conflictCount += 1;
   }
 
   function classTokens(node) {
@@ -434,13 +433,51 @@
       .trim();
   }
 
+  function selectAuthoritativeContentRoot(candidates) {
+    const eligible = Array.from(candidates || []).filter((candidate) => candidate?.markdown);
+    if (eligible.length === 0) {
+      return Object.freeze({
+        status: "none",
+        selectedRoot: null,
+        candidateCount: 0,
+        distinctCandidateCount: 0,
+        ignoredLowerPriorityCount: 0,
+        equivalentCandidatesCollapsedCount: 0,
+        conflictCategory: null,
+      });
+    }
+
+    const equivalentByMarkdown = new Map();
+    for (const candidate of eligible) {
+      const equivalent = equivalentByMarkdown.get(candidate.markdown);
+      if (!equivalent || candidate.priority < equivalent.priority) {
+        equivalentByMarkdown.set(candidate.markdown, candidate);
+      }
+    }
+    const unique = Array.from(equivalentByMarkdown.values());
+    const bestPriority = Math.min(...unique.map((candidate) => candidate.priority));
+    const prioritized = unique.filter((candidate) => candidate.priority === bestPriority);
+    const conflict = prioritized.length > 1;
+    return Object.freeze({
+      status: conflict ? "conflict" : "resolved",
+      selectedRoot: prioritized[0],
+      candidateCount: eligible.length,
+      distinctCandidateCount: unique.length,
+      ignoredLowerPriorityCount: unique.length - prioritized.length,
+      equivalentCandidatesCollapsedCount: eligible.length - unique.length,
+      conflictCategory: conflict ? "unresolved-visible-content-root-conflicts" : null,
+    });
+  }
+
   function contentRootRepresentations(message, diagnostics) {
     const candidateByNode = new Map();
-    CONTENT_SELECTORS.forEach((selector, priority) => {
-      for (const node of message.querySelectorAll(selector)) {
+    CONTENT_ROOT_PRIORITY_RULES.forEach((rule, priority) => {
+      for (const node of message.querySelectorAll(rule.selector)) {
         if (node.closest?.(MESSAGE_SELECTOR) !== message) continue;
         const existing = candidateByNode.get(node);
-        if (!existing || priority < existing.priority) candidateByNode.set(node, { node, priority });
+        if (!existing || priority < existing.priority) {
+          candidateByNode.set(node, { node, priority, priorityName: rule.name });
+        }
       }
     });
     observeStructure(diagnostics, "content-root-candidates-observed", candidateByNode.size);
@@ -498,7 +535,7 @@
     }
 
     const eligibleNodes = new Set(eligible.map((candidate) => candidate.node));
-    let preferred = selectedLeaves
+    const preferred = selectedLeaves
       .map((leaf) => {
         const path = eligible.filter(
           (candidate) => candidate.node.contains?.(leaf.node),
@@ -521,33 +558,37 @@
             serializationContext(root.node, message, diagnostics, skippedNodes),
           ),
         );
-        return { node: leaf.node, priority: leaf.priority, markdown };
+        return {
+          node: leaf.node,
+          priority: leaf.priority,
+          priorityName: leaf.priorityName,
+          markdown,
+        };
       })
       .filter((candidate) => candidate.markdown);
-    if (preferred.length === 0) return [];
-
-    const unique = [];
-    const seenMarkdown = new Set();
-    for (const candidate of preferred) {
-      if (seenMarkdown.has(candidate.markdown)) {
-        observeStructure(diagnostics, "duplicate-content-roots-collapsed");
-        continue;
-      }
-      seenMarkdown.add(candidate.markdown);
-      unique.push(candidate);
+    const selection = selectAuthoritativeContentRoot(preferred);
+    if (selection.candidateCount > 1) {
+      observeStructure(diagnostics, "multiple-visible-content-roots-observed");
     }
-    if (unique.length > 1) conflictStructure(diagnostics, "ambiguous-visible-content-roots");
-    if (unique.length === 0) return [];
-
-    const bestPriority = Math.min(...unique.map((candidate) => candidate.priority));
-    const prioritized = unique.filter((candidate) => candidate.priority === bestPriority);
     observeStructure(
       diagnostics,
       "lower-priority-content-roots-ignored",
-      unique.length - prioritized.length,
+      selection.ignoredLowerPriorityCount,
     );
+    observeStructure(
+      diagnostics,
+      "duplicate-content-roots-collapsed",
+      selection.equivalentCandidatesCollapsedCount,
+    );
+    if (selection.status === "resolved" && selection.candidateCount > 1) {
+      observeStructure(diagnostics, "resolved-content-root-selections");
+    }
+    if (selection.status === "conflict") {
+      observeStructure(diagnostics, selection.conflictCategory);
+    }
+    if (!selection.selectedRoot) return [];
     observeStructure(diagnostics, "selected-content-roots-observed");
-    return [prioritized[0].markdown];
+    return [selection.selectedRoot.markdown];
   }
 
   function messageRepresentations(message, diagnostics) {
@@ -627,13 +668,13 @@
         unique.push(representation);
       }
       if (new Set(unique.map((item) => item.role)).size > 1) {
-        conflictStructure(diagnostics, "stable-owner-role-conflicts");
+        observeStructure(diagnostics, "stable-owner-role-conflicts");
       }
       if (new Set(unique.map((item) => item.markdown)).size > 1) {
-        conflictStructure(diagnostics, "stable-owner-content-conflicts");
+        observeStructure(diagnostics, "stable-owner-content-conflicts");
       }
       if (unique.length > 1) {
-        conflictStructure(diagnostics, "ambiguous-stable-message-owners");
+        observeStructure(diagnostics, "ambiguous-stable-message-owners");
       }
       if (unique.length > 0) {
         ownerRecords.push({
@@ -671,13 +712,13 @@
         unique.push(representation);
       }
       if (new Set(unique.map((item) => item.role)).size > 1) {
-        conflictStructure(diagnostics, "stable-owner-role-conflicts");
+        observeStructure(diagnostics, "stable-owner-role-conflicts");
       }
       if (new Set(unique.map((item) => item.markdown)).size > 1) {
-        conflictStructure(diagnostics, "stable-owner-content-conflicts");
+        observeStructure(diagnostics, "stable-owner-content-conflicts");
       }
       if (unique.length > 1) {
-        conflictStructure(diagnostics, "ambiguous-stable-message-owners");
+        observeStructure(diagnostics, "ambiguous-stable-message-owners");
       }
       if (unique.length > 0) {
         const { stableId, role, markdown } = unique[0];
@@ -1003,6 +1044,7 @@
 
   return {
     ADAPTER_VERSION,
+    CONTENT_ROOT_PRIORITY_RULES,
     capture,
     captureFromFinalized,
     captureFromMessages,
@@ -1016,6 +1058,7 @@
     normalizeMarkdown,
     sanitizeFilename,
     sanitizeLocator,
+    selectAuthoritativeContentRoot,
     title,
     transcript,
     transcriptFromMessages,
