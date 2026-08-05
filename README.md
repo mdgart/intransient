@@ -96,15 +96,15 @@ scrollable unsaved Markdown transcript preview before a separate save action.
 The reconciler treats repeated observations idempotently, removes only proven
 transitive ordering shortcuts before branch checks, and reports privacy-safe
 conflict categories. Its structural correction passed live, but a later
-36-message run still embedded stale Assistant 15 content inside another
-reconciled message while reporting 18/18 roles and `reachable`. The precise code
-defect compatible with and deterministically reproducing that failure was
-selection after recursive serialization: a retained ancestor shell already
-contained roots that were subsequently called ignored. The adapter now
-selects a visible active content root before serializing, prunes nested semantic
-subtrees, emits at most one record per stable owner, and validates one frozen
-final sequence plus its emitted Markdown framing before preview or save. This
-correction still requires the
+36-message run exposed a false structural conflict. A retained authenticated DOM
+snapshot corrected the earlier diagnosis: User 16 contained a copied Markdown
+heading that looked like an Assistant 15 wrapper, while the DOM held exactly 36
+real stable message records. Message bodies are now treated as opaque source
+content. The adapter validates one frozen final sequence through serializer
+events—message index, role, ordinal, wrapper count, and body count—without
+reparsing emitted Markdown. It still selects authoritative content roots,
+excludes writing-block controls and presentation chrome, and preserves genuine
+DOM/reconciliation conflicts. This correction still requires the
 documented [authenticated-browser retest](docs/CHATGPT_CAPTURE_COMPLETENESS_SPIKE.md#manual-authenticated-browser-procedure);
 synthetic tests do not establish provider completeness.
 

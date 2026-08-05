@@ -7,9 +7,10 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   "use strict";
 
-  const ADAPTER_VERSION = "chatgpt-dom-v4-experimental";
+  const ADAPTER_VERSION = "chatgpt-dom-v5-experimental";
   const MESSAGE_SELECTOR = "[data-message-author-role]";
   const CONTENT_SELECTORS = [
+    "[data-writing-block-content]",
     "[data-message-content]",
     ".markdown",
     '[class~="whitespace-pre-wrap"]',
@@ -17,6 +18,7 @@
   const SKIPPED_TAGS = new Set([
     "BUTTON",
     "FORM",
+    "HEADER",
     "INPUT",
     "MENU",
     "NAV",
@@ -57,17 +59,23 @@
     "ambiguous-stable-message-owners",
     "stable-owner-role-conflicts",
     "stable-owner-content-conflicts",
+    "writing-block-presentation-subtrees-ignored",
   ]);
   const SEQUENCE_INVARIANT_CATEGORY_NAMES = Object.freeze([
     "duplicate-stable-message",
     "message-count-mismatch",
     "role-count-mismatch",
-    "transcript-section-mismatch",
-    "transcript-role-heading-mismatch",
-    "role-ordinal-mismatch",
-    "unbalanced-message-markdown-fence",
-    "embedded-transcript-wrapper-heading",
-    "emitted-sequence-mismatch",
+    "serializer-message-count-mismatch",
+    "serializer-wrapper-count-mismatch",
+    "serializer-body-count-mismatch",
+    "serializer-order-mismatch",
+    "serializer-source-array-mismatch",
+    "serializer-role-mismatch",
+    "serializer-ordinal-mismatch",
+    "serializer-duplicate-index",
+    "serializer-omitted-index",
+    "serializer-outside-finalized-array",
+    "preview-save-mismatch",
   ]);
 
   function structureDiagnostics() {
@@ -222,6 +230,29 @@
     return !contentBearing && (languageLabel || copyControl);
   }
 
+  function isWritingBlockPresentation(node, boundary = null) {
+    let current = node;
+    while (current) {
+      const testId = String(current.getAttribute?.("data-testid") || "");
+      const classes = classTokens(current);
+      if (
+        current.getAttribute?.("data-writing-block-controls") !== null ||
+        current.getAttribute?.("data-writing-block-header") !== null ||
+        current.getAttribute?.("data-writing-block-presentation") !== null ||
+        current.getAttribute?.("role") === "toolbar" ||
+        /writing-block-(?:controls|header|toolbar|chrome)/i.test(testId) ||
+        classes.some((token) =>
+          /^(?:writing-block-(?:controls|header|toolbar|chrome)|sticky-header)$/.test(token),
+        )
+      ) {
+        return true;
+      }
+      if (current === boundary) break;
+      current = current.parentElement;
+    }
+    return false;
+  }
+
   function serializationContext(root, semanticBoundary, diagnostics, skippedNodes = new Set()) {
     return {
       diagnostics,
@@ -241,6 +272,10 @@
         category = "content-root";
         break;
       }
+      if (isWritingBlockPresentation(current, context.root)) {
+        category = "writing-block-presentation";
+        break;
+      }
       if (isSemanticMessage(current) && current !== context.semanticBoundary) {
         category = "nested-semantic";
         break;
@@ -252,6 +287,8 @@
     context.observedSkips.add(node);
     if (category === "nested-semantic") {
       observeStructure(context.diagnostics, "nested-semantic-subtrees-ignored");
+    } else if (category === "writing-block-presentation") {
+      observeStructure(context.diagnostics, "writing-block-presentation-subtrees-ignored");
     } else if (["hidden", "accessibility", "inactive-branch"].includes(category)) {
       observeStructure(context.diagnostics, `${category}-descendant-subtrees-ignored`);
     }
@@ -696,104 +733,49 @@
     );
   }
 
-  function transcriptFraming(markdown) {
-    const roleHeadingCounts = { user: 0, assistant: 0, other: 0 };
-    const roleOrdinals = { user: [], assistant: [], other: [] };
-    const roleSequence = [];
-    let fence = null;
-    for (const rawLine of String(markdown || "").split("\n")) {
-      const line = rawLine.replace(/\r$/, "");
-      const fenceMatch = line.match(/^ {0,3}(`{3,}|~{3,})/);
-      if (fence) {
-        if (
-          fenceMatch &&
-          fenceMatch[1][0] === fence.marker &&
-          fenceMatch[1].length >= fence.length
-        ) {
-          fence = null;
-        }
-        continue;
-      }
-      if (fenceMatch) {
-        fence = { marker: fenceMatch[1][0], length: fenceMatch[1].length };
-        continue;
-      }
-      const heading = line.match(/^## (User|Assistant|Other) (\d+)$/);
-      if (!heading) continue;
-      const role = heading[1].toLowerCase();
-      const ordinal = Number(heading[2]);
-      roleHeadingCounts[role] += 1;
-      roleOrdinals[role].push(ordinal);
-      roleSequence.push(`${role}:${ordinal}`);
-    }
-    return {
-      fenceBalanced: fence === null,
-      roleHeadingCounts,
-      roleOrdinals,
-      roleSequence,
-      sectionCount: Object.values(roleHeadingCounts).reduce(
-        (total, count) => total + count,
-        0,
-      ),
-    };
-  }
-
   function renderFinalizedTranscript(conversationTitle, messages) {
-    const generatedRoleHeadingCounts = { user: 0, assistant: 0, other: 0 };
-    const embeddedWrapperHeadingCounts = { user: 0, assistant: 0, other: 0 };
-    const generatedRoleSequence = [];
-    let unbalancedMessageMarkdownFenceCount = 0;
-    const sections = messages.map((message) => {
-      generatedRoleHeadingCounts[message.role] += 1;
-      const ordinal = generatedRoleHeadingCounts[message.role];
-      generatedRoleSequence.push(`${message.role}:${ordinal}`);
-      const bodyFraming = transcriptFraming(message.markdown);
-      for (const role of ["user", "assistant", "other"]) {
-        embeddedWrapperHeadingCounts[role] += bodyFraming.roleHeadingCounts[role];
-      }
-      if (!bodyFraming.fenceBalanced) unbalancedMessageMarkdownFenceCount += 1;
+    const roleEventCounts = { user: 0, assistant: 0, other: 0 };
+    const events = [];
+    const sections = messages.map((message, finalizedMessageIndex) => {
+      roleEventCounts[message.role] += 1;
+      const ordinal = roleEventCounts[message.role];
       const label =
         message.role === "user" ? "User" : message.role === "assistant" ? "Assistant" : "Other";
+      events.push(
+        Object.freeze({
+          finalizedMessageIndex,
+          sourceMessage: message,
+          role: message.role,
+          ordinal,
+          wrapperEmittedCount: 1,
+          bodyEmittedCount: 1,
+        }),
+      );
       return `## ${label} ${ordinal}\n\n${message.markdown}`;
     });
     const text =
       `# ChatGPT Conversation: ${conversationTitle}\n\n${sections.join("\n\n")}`.trimEnd() +
       "\n";
-    const framing = transcriptFraming(text);
-    const embeddedWrapperHeadingCount = Object.values(embeddedWrapperHeadingCounts).reduce(
-      (total, count) => total + count,
-      0,
-    );
     return Object.freeze({
       text,
       manifest: Object.freeze({
-        sectionCount: framing.sectionCount,
-        generatedSectionCount: sections.length,
-        roleHeadingCounts: frozenRoleCounts(framing.roleHeadingCounts),
-        generatedRoleHeadingCounts: frozenRoleCounts(generatedRoleHeadingCounts),
-        embeddedWrapperHeadingCount,
-        embeddedWrapperHeadingCounts: frozenRoleCounts(embeddedWrapperHeadingCounts),
-        unbalancedMessageMarkdownFenceCount,
-        roleSequence: Object.freeze([...framing.roleSequence]),
-        generatedRoleSequence: Object.freeze([...generatedRoleSequence]),
-        roleOrdinals: Object.freeze({
-          user: Object.freeze([...framing.roleOrdinals.user]),
-          assistant: Object.freeze([...framing.roleOrdinals.assistant]),
-          other: Object.freeze([...framing.roleOrdinals.other]),
-        }),
+        messageCount: sections.length,
+        wrapperEventCount: events.length,
+        bodyEventCount: events.length,
+        roleEventCounts: frozenRoleCounts(roleEventCounts),
+        events: Object.freeze(events),
       }),
     });
   }
 
-  function validateFinalizedSequence(messages, renderManifest, declared = {}) {
+  function validateFinalizedSequence(messages, renderManifest, declared = {}, transcriptPair = {}) {
     const failureCounts = Object.fromEntries(
       SEQUENCE_INVARIANT_CATEGORY_NAMES.map((name) => [name, 0]),
     );
     const computedRoleCounts = { user: 0, assistant: 0, other: 0 };
-    const expectedRoleSequence = messages.map((message) => {
+    messages.forEach((message) => {
       const role = normalizedRole(message.role);
       computedRoleCounts[role] += 1;
-      return `${role}:${computedRoleCounts[role]}`;
     });
     const declaredMessageCount = Number(declared.messageCount ?? messages.length);
     const declaredRoleCounts = frozenRoleCounts(declared.roleCounts || computedRoleCounts);
@@ -801,8 +783,8 @@
     const uniqueStableIds = new Set(stableIds);
     const duplicateFinalIdCount = stableIds.length - uniqueStableIds.size;
 
-    function fail(category) {
-      failureCounts[category] = 1;
+    function fail(category, count = 1) {
+      failureCounts[category] = Math.max(failureCounts[category], count);
     }
 
     if (duplicateFinalIdCount > 0) fail("duplicate-stable-message");
@@ -817,72 +799,119 @@
     ) {
       fail("role-count-mismatch");
     }
+    const events = Array.isArray(renderManifest?.events) ? renderManifest.events : [];
     if (
-      Number(renderManifest?.generatedSectionCount) !== messages.length ||
-      Number(renderManifest?.sectionCount) !== messages.length
+      Number(renderManifest?.messageCount ?? -1) !== messages.length ||
+      events.length !== messages.length
     ) {
-      fail("transcript-section-mismatch");
+      fail("serializer-message-count-mismatch");
+    }
+    const observedIndices = new Map();
+    const serializerRoleEventCounts = { user: 0, assistant: 0, other: 0 };
+    const expectedOrdinals = { user: 0, assistant: 0, other: 0 };
+    let serializerWrapperEventCount = 0;
+    let serializerBodyEventCount = 0;
+    let serializerOrderMismatchCount = 0;
+    let serializerSourceArrayMismatchCount = 0;
+    let serializerRoleMismatchCount = 0;
+    let serializerOrdinalMismatchCount = 0;
+    let serializerOutsideFinalizedArrayCount = 0;
+    events.forEach((event, eventPosition) => {
+      const index = Number(event?.finalizedMessageIndex);
+      const wrapperCount = Number(event?.wrapperEmittedCount || 0);
+      const bodyCount = Number(event?.bodyEmittedCount || 0);
+      serializerWrapperEventCount += wrapperCount;
+      serializerBodyEventCount += bodyCount;
+      if (!Number.isInteger(index) || index < 0 || index >= messages.length) {
+        serializerOutsideFinalizedArrayCount += 1;
+        return;
+      }
+      observedIndices.set(index, (observedIndices.get(index) || 0) + 1);
+      if (index !== eventPosition) serializerOrderMismatchCount += 1;
+      const expectedMessage = messages[index];
+      if (event?.sourceMessage !== expectedMessage) serializerSourceArrayMismatchCount += 1;
+      const eventRole = normalizedRole(event?.role);
+      serializerRoleEventCounts[eventRole] += 1;
+      if (eventRole !== expectedMessage.role) serializerRoleMismatchCount += 1;
+      expectedOrdinals[expectedMessage.role] += 1;
+      if (Number(event?.ordinal) !== expectedOrdinals[expectedMessage.role]) {
+        serializerOrdinalMismatchCount += 1;
+      }
+      if (wrapperCount !== 1) fail("serializer-wrapper-count-mismatch");
+      if (bodyCount !== 1) fail("serializer-body-count-mismatch");
+    });
+    const serializerDuplicateIndexCount = Array.from(observedIndices.values()).reduce(
+      (total, count) => total + Math.max(0, count - 1),
+      0,
+    );
+    const serializerOmittedIndexCount = messages.reduce(
+      (total, _message, index) => total + (observedIndices.has(index) ? 0 : 1),
+      0,
+    );
+    if (serializerDuplicateIndexCount > 0) {
+      fail("serializer-duplicate-index", serializerDuplicateIndexCount);
+    }
+    if (serializerOmittedIndexCount > 0) {
+      fail("serializer-omitted-index", serializerOmittedIndexCount);
+    }
+    if (serializerOutsideFinalizedArrayCount > 0) {
+      fail("serializer-outside-finalized-array", serializerOutsideFinalizedArrayCount);
+    }
+    if (serializerOrderMismatchCount > 0) {
+      fail("serializer-order-mismatch", serializerOrderMismatchCount);
+    }
+    if (serializerSourceArrayMismatchCount > 0) {
+      fail("serializer-source-array-mismatch", serializerSourceArrayMismatchCount);
+    }
+    if (serializerRoleMismatchCount > 0) {
+      fail("serializer-role-mismatch", serializerRoleMismatchCount);
+    }
+    if (serializerOrdinalMismatchCount > 0) {
+      fail("serializer-ordinal-mismatch", serializerOrdinalMismatchCount);
+    }
+    if (
+      serializerWrapperEventCount !== messages.length ||
+      Number(renderManifest?.wrapperEventCount ?? -1) !== serializerWrapperEventCount
+    ) {
+      fail("serializer-wrapper-count-mismatch");
+    }
+    if (
+      serializerBodyEventCount !== messages.length ||
+      Number(renderManifest?.bodyEventCount ?? -1) !== serializerBodyEventCount
+    ) {
+      fail("serializer-body-count-mismatch");
     }
     if (
       ["user", "assistant", "other"].some(
         (role) =>
-          Number(renderManifest?.generatedRoleHeadingCounts?.[role] ?? -1) !==
-            computedRoleCounts[role] ||
-          Number(renderManifest?.roleHeadingCounts?.[role] ?? -1) !== computedRoleCounts[role],
+          serializerRoleEventCounts[role] !== computedRoleCounts[role] ||
+          Number(renderManifest?.roleEventCounts?.[role] ?? -1) !== serializerRoleEventCounts[role],
       )
     ) {
-      fail("transcript-role-heading-mismatch");
+      fail("serializer-role-mismatch");
     }
-    if (Number(renderManifest?.embeddedWrapperHeadingCount || 0) > 0) {
-      fail("embedded-transcript-wrapper-heading");
-    }
-    if (Number(renderManifest?.unbalancedMessageMarkdownFenceCount || 0) > 0) {
-      fail("unbalanced-message-markdown-fence");
-    }
-    if (
-      ["user", "assistant", "other"].some((role) => {
-        const ordinals = Array.from(renderManifest?.roleOrdinals?.[role] || []);
-        return (
-          ordinals.length !== computedRoleCounts[role] ||
-          ordinals.some((ordinal, index) => ordinal !== index + 1)
-        );
-      })
-    ) {
-      fail("role-ordinal-mismatch");
-    }
-    if (
-      [renderManifest?.generatedRoleSequence, renderManifest?.roleSequence].some(
-        (sequence) =>
-          !Array.isArray(sequence) ||
-          sequence.length !== expectedRoleSequence.length ||
-          sequence.some((item, index) => item !== expectedRoleSequence[index]),
-      )
-    ) {
-      fail("emitted-sequence-mismatch");
-    }
-    const specificFailureCount = SEQUENCE_INVARIANT_CATEGORY_NAMES.filter(
-      (name) => name !== "emitted-sequence-mismatch",
-    ).reduce((total, name) => total + failureCounts[name], 0);
-    if (specificFailureCount > 0) fail("emitted-sequence-mismatch");
+    const previewSaveEqual =
+      transcriptPair.previewTranscript === undefined ||
+      transcriptPair.savedRawTranscript === undefined ||
+      transcriptPair.previewTranscript === transcriptPair.savedRawTranscript;
+    if (!previewSaveEqual) fail("preview-save-mismatch");
+    const valid = Object.values(failureCounts).every((count) => count === 0);
 
     return Object.freeze({
-      valid: failureCounts["emitted-sequence-mismatch"] === 0,
+      valid,
       uniqueReconciledIdCount: uniqueStableIds.size,
       finalMessageArrayCount: messages.length,
       declaredMessageCount,
       computedRoleCounts: frozenRoleCounts(computedRoleCounts),
-      transcriptSectionCount: Number(renderManifest?.sectionCount || 0),
-      generatedTranscriptSectionCount: Number(renderManifest?.generatedSectionCount || 0),
-      transcriptRoleHeadingCounts: frozenRoleCounts(renderManifest?.roleHeadingCounts),
-      generatedTranscriptRoleHeadingCounts: frozenRoleCounts(
-        renderManifest?.generatedRoleHeadingCounts,
-      ),
-      embeddedTranscriptWrapperHeadingCount: Number(
-        renderManifest?.embeddedWrapperHeadingCount || 0,
-      ),
-      unbalancedMessageMarkdownFenceCount: Number(
-        renderManifest?.unbalancedMessageMarkdownFenceCount || 0,
-      ),
+      serializerMessageCount: events.length,
+      serializerWrapperEventCount,
+      serializerBodyEventCount,
+      serializerRoleEventCounts: frozenRoleCounts(serializerRoleEventCounts),
+      serializerOrdinalMismatchCount,
+      serializerDuplicateIndexCount,
+      serializerOmittedIndexCount,
+      serializerOutsideFinalizedArrayCount,
+      previewSaveEqual,
       duplicateFinalIdCount,
       invariantFailureCategoryCounts: Object.freeze(failureCounts),
     });
@@ -895,6 +924,10 @@
       finalMessages,
       rendered.manifest,
       declared,
+      {
+        previewTranscript: rendered.text,
+        savedRawTranscript: rendered.text,
+      },
     );
     return Object.freeze({
       messages: finalMessages,

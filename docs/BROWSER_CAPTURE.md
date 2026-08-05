@@ -134,6 +134,9 @@ never allowed to absorb descendant roots and then call them ignored; each shell
 is serialized once along a selected leaf path, preserving shell prose while
 excluding candidate branches outside that path. Visible active leaves are
 preferred, and nested semantic subtrees are pruned at the serializer boundary.
+Writing-block content bodies remain content-bearing roots, while sticky
+headers, toolbars, Edit/Copy/Send/Open-in-app controls, accessibility copies,
+and presentation chrome are excluded structurally.
 One DOM owner emits at most one record. Exact duplicates collapse only inside
 one stable message identity; distinct stable IDs remain distinct even when
 their text matches. Conflicting visible roots or owner representations remain
@@ -158,18 +161,21 @@ and clearly marks truncation. Partial or unknown results require an explicit
 **Save partial snapshot anyway** action.
 
 After reconciliation, the experimental path copies and freezes one final
-message array. One renderer pass derives the transcript, message count, and role
-counts from that snapshot, then audits the emitted Markdown's section headings
-and exact ordered role/ordinal sequence. Each message body is audited
-independently so an embedded wrapper is attributed to body content and an
-unclosed code fence cannot swallow a later generated wrapper. The preview and
-pending CaptureRequest reuse that exact transcript string. Duplicate final
-stable IDs, count disagreement, section disagreement, heading disagreement,
-role-order/ordinal disagreement, an unbalanced body fence, or a wrapper-shaped
-transcript heading embedded in message content prevent
-`reachable`, set a categorical partial basis, and suppress the normal save
-label in favor of the explicit partial-save action. Embedded content is
-preserved; the invariant does not silently remove or merge it.
+message array. Message and role counts come directly from that array. One
+renderer pass serializes every message once and records structured events for
+the finalized index, role, role ordinal, generated wrapper, and body. Validation
+compares those events with the frozen array; it never parses the emitted
+Markdown to recover transcript structure. Literal headings such as
+`## Assistant 15`, complete copied transcripts, repeated prose, and unmatched-
+looking fences therefore remain opaque source content.
+
+The preview and pending CaptureRequest reuse the one generated transcript
+string; preview truncation is presentation-only. Duplicate final stable IDs,
+declared-count disagreement, serializer duplication/omission, outside indices,
+order, source-array, role or ordinal mismatch, wrapper/body-count disagreement,
+or preview/save mismatch prevent `reachable`, set a categorical partial basis,
+and suppress the normal save label in favor of the explicit partial-save
+action. No invariant silently removes, merges, escapes, or rewrites body text.
 
 Scroll restoration uses the same visible stable message and its relative offset
 when available, with a 32-pixel tolerance for browser layout drift. A changed
@@ -202,12 +208,13 @@ selectors reduce but do not eliminate that fragility.
 Even a successful experimental result means only **reachable active branch
 collected**. It does not prove a provider-complete export. The transitive-edge
 correction passed authenticated testing. A subsequent 36-message run reported
-18 user and 18 assistant records, both boundaries, one component, zero
-conflicts, `completed`, and `reachable`, but its Markdown re-emitted stale
-Assistant 15 content after User 16. That run proves the previous nearest-owner
-fix was insufficient. The compatible code defect is reproduced by the
-selection-before-serialization fixture. Its DOM and final-sequence corrections
-still require the documented authenticated-browser retest.
+18 user and 18 assistant records, stable IDs, both boundaries, and one
+component, but was downgraded by a DOM-structure conflict. A retained
+authenticated DOM snapshot corrected the earlier stale-message diagnosis: the
+apparent second Assistant 15 was a literal copied Markdown heading inside User
+16, not another message node. Transcript bodies cannot safely be reparsed as
+wrappers. The serializer-bookkeeping correction still requires the documented
+authenticated-browser retest.
 
 If connection testing fails:
 

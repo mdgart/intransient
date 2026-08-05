@@ -141,7 +141,7 @@ test("DOM structure ambiguity downgrades an otherwise connected result", async (
   assert.equal(result.domStructureConflictCount > 0, true);
 });
 
-test("emitted-sequence invariant failure downgrades reachable coverage", async () => {
+test("serializer invariant failure downgrades reachable coverage", async () => {
   const { environment } = virtualEnvironment(messages(4));
   const result = await collector.collectReachable(environment);
   const invalid = collector.emptySequenceDiagnostics();
@@ -149,25 +149,25 @@ test("emitted-sequence invariant failure downgrades reachable coverage", async (
   invalid.uniqueReconciledIdCount = 4;
   invalid.finalMessageArrayCount = 4;
   invalid.declaredMessageCount = 4;
-  invalid.transcriptSectionCount = 5;
+  invalid.serializerMessageCount = 4;
+  invalid.serializerWrapperEventCount = 5;
+  invalid.serializerBodyEventCount = 4;
   invalid.computedRoleCounts = { user: 2, assistant: 2, other: 0 };
-  invalid.transcriptRoleHeadingCounts = { user: 2, assistant: 3, other: 0 };
-  invalid.invariantFailureCategoryCounts["transcript-section-mismatch"] = 1;
-  invalid.invariantFailureCategoryCounts["transcript-role-heading-mismatch"] = 1;
-  invalid.invariantFailureCategoryCounts["emitted-sequence-mismatch"] = 1;
+  invalid.serializerRoleEventCounts = { user: 2, assistant: 2, other: 0 };
+  invalid.invariantFailureCategoryCounts["serializer-wrapper-count-mismatch"] = 1;
 
   collector.applySequenceValidation(result, invalid);
 
-  assert.equal(result.stopReason, "transcript-section-mismatch");
+  assert.equal(result.stopReason, "serializer-wrapper-count-mismatch");
   assert.equal(result.coverage.completenessStatus, "partial");
-  assert.equal(result.coverage.completenessBasis, "transcript-section-mismatch");
+  assert.equal(result.coverage.completenessBasis, "serializer-wrapper-count-mismatch");
   const publicResult = collector.publicResult(result, "adapter-test", 100, "preview");
   assert.equal(publicResult.summary.completenessStatus, "partial");
-  assert.equal(publicResult.summary.stopReason, "transcript-section-mismatch");
+  assert.equal(publicResult.summary.stopReason, "serializer-wrapper-count-mismatch");
   assert.equal(publicResult.requiresConfirmation, true);
 });
 
-test("embedded transcript wrapper headings force an explicit partial result", async () => {
+test("serializer ordinal mismatches force an explicit partial result", async () => {
   const { environment } = virtualEnvironment(messages(2));
   const result = await collector.collectReachable(environment);
   const invalid = collector.emptySequenceDiagnostics();
@@ -175,23 +175,20 @@ test("embedded transcript wrapper headings force an explicit partial result", as
   invalid.uniqueReconciledIdCount = 2;
   invalid.finalMessageArrayCount = 2;
   invalid.declaredMessageCount = 2;
-  invalid.generatedTranscriptSectionCount = 2;
-  invalid.transcriptSectionCount = 3;
-  invalid.embeddedTranscriptWrapperHeadingCount = 1;
+  invalid.serializerMessageCount = 2;
+  invalid.serializerWrapperEventCount = 2;
+  invalid.serializerBodyEventCount = 2;
+  invalid.serializerOrdinalMismatchCount = 1;
   invalid.computedRoleCounts = { user: 1, assistant: 1, other: 0 };
-  invalid.generatedTranscriptRoleHeadingCounts = { user: 1, assistant: 1, other: 0 };
-  invalid.transcriptRoleHeadingCounts = { user: 1, assistant: 2, other: 0 };
-  invalid.invariantFailureCategoryCounts["embedded-transcript-wrapper-heading"] = 1;
-  invalid.invariantFailureCategoryCounts["transcript-section-mismatch"] = 1;
-  invalid.invariantFailureCategoryCounts["transcript-role-heading-mismatch"] = 1;
-  invalid.invariantFailureCategoryCounts["emitted-sequence-mismatch"] = 1;
+  invalid.serializerRoleEventCounts = { user: 1, assistant: 1, other: 0 };
+  invalid.invariantFailureCategoryCounts["serializer-ordinal-mismatch"] = 1;
 
   collector.applySequenceValidation(result, invalid);
 
-  assert.equal(result.stopReason, "embedded-transcript-wrapper-heading");
+  assert.equal(result.stopReason, "serializer-ordinal-mismatch");
   assert.equal(result.coverage.completenessStatus, "partial");
   const diagnostic = collector.diagnostic(result, "adapter-test", result.limits);
-  assert.equal(diagnostic.embeddedTranscriptWrapperHeadingCount, 1);
+  assert.equal(diagnostic.serializerOrdinalMismatchCount, 1);
   assert.equal(JSON.stringify(diagnostic).includes("Synthetic message"), false);
 });
 
@@ -303,7 +300,7 @@ test("privacy diagnostics exclude content, IDs, titles, URLs, tokens, paths, and
   result.sequenceDiagnostics = {
     ...collector.emptySequenceDiagnostics(),
     invariantFailureCategoryCounts: {
-      "emitted-sequence-mismatch": 0,
+      "serializer-message-count-mismatch": 0,
       "message-private-canary-id": 999,
     },
   };
@@ -334,9 +331,15 @@ test("privacy diagnostics exclude content, IDs, titles, URLs, tokens, paths, and
   assert.equal(diagnostic.domStructureCategoryCounts["semantic-containers-observed"] > 0, true);
   assert.equal(typeof diagnostic.uniqueReconciledIdCount, "number");
   assert.equal(typeof diagnostic.finalMessageArrayCount, "number");
-  assert.equal(typeof diagnostic.transcriptSectionCount, "number");
-  assert.equal(typeof diagnostic.transcriptRoleHeadingCounts, "object");
-  assert.equal(typeof diagnostic.unbalancedMessageMarkdownFenceCount, "number");
+  assert.equal(typeof diagnostic.finalizedRoleCounts, "object");
+  assert.equal(typeof diagnostic.serializerMessageCount, "number");
+  assert.equal(typeof diagnostic.serializerWrapperEventCount, "number");
+  assert.equal(typeof diagnostic.serializerBodyEventCount, "number");
+  assert.equal(typeof diagnostic.serializerRoleEventCounts, "object");
+  assert.equal(typeof diagnostic.serializerOrdinalMismatchCount, "number");
+  assert.equal(typeof diagnostic.serializerDuplicateIndexCount, "number");
+  assert.equal(typeof diagnostic.serializerOmittedIndexCount, "number");
+  assert.equal(typeof diagnostic.previewSaveEqual, "boolean");
   assert.equal(typeof diagnostic.sequenceInvariantCategoryCounts, "object");
   assert.equal(Object.hasOwn(diagnostic.sequenceInvariantCategoryCounts, "message-private-canary-id"), false);
 });

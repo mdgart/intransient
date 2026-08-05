@@ -264,7 +264,7 @@ test("partial collection requires an explicit save-anyway state and can be disca
   assert.equal(page.renders.at(-1).kind, "ready");
 });
 
-test("sequence mismatch never presents the normal collected-snapshot save state", () => {
+test("serializer mismatch never presents the normal collected-snapshot save state", () => {
   const state = collectionPreviewState({
     requiresConfirmation: true,
     summary: {
@@ -277,12 +277,12 @@ test("sequence mismatch never presents the normal collected-snapshot save state"
       conflicts: 0,
       gaps: "none-observed",
       completenessStatus: "partial",
-      stopReason: "transcript-section-mismatch",
+      stopReason: "serializer-order-mismatch",
       payloadWithinLimit: true,
     },
     diagnostic: {
       sequenceInvariantValid: false,
-      sequenceInvariantCategoryCounts: { "transcript-section-mismatch": 1 },
+      sequenceInvariantCategoryCounts: { "serializer-order-mismatch": 1 },
     },
     transcriptPreview: { text: "synthetic partial transcript", truncated: false },
   });
@@ -292,7 +292,7 @@ test("sequence mismatch never presents the normal collected-snapshot save state"
   assert.equal(state.saveLabel, "Save partial snapshot anyway");
   assert.notEqual(state.saveLabel, "Save collected snapshot");
   assert.match(state.message, /Partial or unknown collection/);
-  assert.equal(state.collectionSummary.stopReason, "transcript-section-mismatch");
+  assert.equal(state.collectionSummary.stopReason, "serializer-order-mismatch");
 });
 
 test("collector progress and cancellation are surfaced", async () => {

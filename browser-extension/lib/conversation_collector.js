@@ -51,17 +51,23 @@
     "ambiguous-stable-message-owners",
     "stable-owner-role-conflicts",
     "stable-owner-content-conflicts",
+    "writing-block-presentation-subtrees-ignored",
   ]);
   const SEQUENCE_INVARIANT_CATEGORY_NAMES = Object.freeze([
     "duplicate-stable-message",
     "message-count-mismatch",
     "role-count-mismatch",
-    "transcript-section-mismatch",
-    "transcript-role-heading-mismatch",
-    "role-ordinal-mismatch",
-    "unbalanced-message-markdown-fence",
-    "embedded-transcript-wrapper-heading",
-    "emitted-sequence-mismatch",
+    "serializer-message-count-mismatch",
+    "serializer-wrapper-count-mismatch",
+    "serializer-body-count-mismatch",
+    "serializer-order-mismatch",
+    "serializer-source-array-mismatch",
+    "serializer-role-mismatch",
+    "serializer-ordinal-mismatch",
+    "serializer-duplicate-index",
+    "serializer-omitted-index",
+    "serializer-outside-finalized-array",
+    "preview-save-mismatch",
   ]);
   let activeState = null;
   let pendingCapture = null;
@@ -87,12 +93,15 @@
       finalMessageArrayCount: 0,
       declaredMessageCount: 0,
       computedRoleCounts: roleCounts(),
-      transcriptSectionCount: 0,
-      generatedTranscriptSectionCount: 0,
-      transcriptRoleHeadingCounts: roleCounts(),
-      generatedTranscriptRoleHeadingCounts: roleCounts(),
-      embeddedTranscriptWrapperHeadingCount: 0,
-      unbalancedMessageMarkdownFenceCount: 0,
+      serializerMessageCount: 0,
+      serializerWrapperEventCount: 0,
+      serializerBodyEventCount: 0,
+      serializerRoleEventCounts: roleCounts(),
+      serializerOrdinalMismatchCount: 0,
+      serializerDuplicateIndexCount: 0,
+      serializerOmittedIndexCount: 0,
+      serializerOutsideFinalizedArrayCount: 0,
+      previewSaveEqual: true,
       duplicateFinalIdCount: 0,
       invariantFailureCategoryCounts: Object.fromEntries(
         SEQUENCE_INVARIANT_CATEGORY_NAMES.map((name) => [name, 0]),
@@ -108,19 +117,20 @@
       "uniqueReconciledIdCount",
       "finalMessageArrayCount",
       "declaredMessageCount",
-      "transcriptSectionCount",
-      "generatedTranscriptSectionCount",
-      "embeddedTranscriptWrapperHeadingCount",
-      "unbalancedMessageMarkdownFenceCount",
+      "serializerMessageCount",
+      "serializerWrapperEventCount",
+      "serializerBodyEventCount",
+      "serializerOrdinalMismatchCount",
+      "serializerDuplicateIndexCount",
+      "serializerOmittedIndexCount",
+      "serializerOutsideFinalizedArrayCount",
       "duplicateFinalIdCount",
     ]) {
       safe[field] = Math.max(0, Number(value?.[field] || 0));
     }
     safe.computedRoleCounts = roleCounts(value?.computedRoleCounts);
-    safe.transcriptRoleHeadingCounts = roleCounts(value?.transcriptRoleHeadingCounts);
-    safe.generatedTranscriptRoleHeadingCounts = roleCounts(
-      value?.generatedTranscriptRoleHeadingCounts,
-    );
+    safe.serializerRoleEventCounts = roleCounts(value?.serializerRoleEventCounts);
+    safe.previewSaveEqual = value?.previewSaveEqual === true;
     for (const category of SEQUENCE_INVARIANT_CATEGORY_NAMES) {
       safe.invariantFailureCategoryCounts[category] = Math.max(
         0,
@@ -133,18 +143,24 @@
   function sequenceFailureBasis(value) {
     const counts = value.invariantFailureCategoryCounts;
     for (const category of [
-      "unbalanced-message-markdown-fence",
-      "embedded-transcript-wrapper-heading",
       "duplicate-stable-message",
       "role-count-mismatch",
-      "transcript-section-mismatch",
-      "transcript-role-heading-mismatch",
-      "role-ordinal-mismatch",
       "message-count-mismatch",
+      "serializer-message-count-mismatch",
+      "serializer-duplicate-index",
+      "serializer-omitted-index",
+      "serializer-outside-finalized-array",
+      "serializer-wrapper-count-mismatch",
+      "serializer-body-count-mismatch",
+      "serializer-order-mismatch",
+      "serializer-source-array-mismatch",
+      "serializer-role-mismatch",
+      "serializer-ordinal-mismatch",
+      "preview-save-mismatch",
     ]) {
       if (counts[category] > 0) return category;
     }
-    return "emitted-sequence-mismatch";
+    return "serializer-message-count-mismatch";
   }
 
   function coverage(stopReason, reconciliationResult, reachedTop, reachedBottom) {
@@ -214,16 +230,17 @@
       uniqueReconciledIdCount: sequence.uniqueReconciledIdCount,
       finalMessageArrayCount: sequence.finalMessageArrayCount,
       declaredMessageCount: sequence.declaredMessageCount,
-      transcriptSectionCount: sequence.transcriptSectionCount,
-      generatedTranscriptSectionCount: sequence.generatedTranscriptSectionCount,
-      transcriptRoleHeadingCounts: { ...sequence.transcriptRoleHeadingCounts },
-      generatedTranscriptRoleHeadingCounts: {
-        ...sequence.generatedTranscriptRoleHeadingCounts,
-      },
-      embeddedTranscriptWrapperHeadingCount:
-        sequence.embeddedTranscriptWrapperHeadingCount,
-      unbalancedMessageMarkdownFenceCount:
-        sequence.unbalancedMessageMarkdownFenceCount,
+      finalizedRoleCounts: { ...sequence.computedRoleCounts },
+      serializerMessageCount: sequence.serializerMessageCount,
+      serializerWrapperEventCount: sequence.serializerWrapperEventCount,
+      serializerBodyEventCount: sequence.serializerBodyEventCount,
+      serializerRoleEventCounts: { ...sequence.serializerRoleEventCounts },
+      serializerOrdinalMismatchCount: sequence.serializerOrdinalMismatchCount,
+      serializerDuplicateIndexCount: sequence.serializerDuplicateIndexCount,
+      serializerOmittedIndexCount: sequence.serializerOmittedIndexCount,
+      serializerOutsideFinalizedArrayCount:
+        sequence.serializerOutsideFinalizedArrayCount,
+      previewSaveEqual: sequence.previewSaveEqual,
       duplicateFinalIdCount: sequence.duplicateFinalIdCount,
       sequenceInvariantCategoryCounts: {
         ...sequence.invariantFailureCategoryCounts,
@@ -558,7 +575,19 @@
             roleCounts: result.reconciliation.roleCounts,
           },
         );
-        applySequenceValidation(result, finalized.sequenceDiagnostics);
+        const sequenceDiagnostics = adapter.validateFinalizedSequence(
+          finalized.messages,
+          finalized.renderManifest,
+          {
+            messageCount: result.reconciliation.messages.length,
+            roleCounts: result.reconciliation.roleCounts,
+          },
+          {
+            previewTranscript: finalized.transcript,
+            savedRawTranscript: finalized.transcript,
+          },
+        );
+        applySequenceValidation(result, sequenceDiagnostics);
         pendingCapture = adapter.captureFromFinalized(
           documentValue,
           urlValue,
