@@ -4,16 +4,15 @@
 
 This is an experimental, developer-installed workflow. It is not production
 ready. A retained authenticated DOM snapshot corrected the diagnosis of one
-36-message run. The page contained 36 real stable message records—18 user and
-18 assistant—and the apparent second Assistant 15 was a literal copied Markdown
-heading inside User 16, not another message node or stale branch. The next
-authenticated run passed the finalized-array, reconciliation, serializer,
-preview/save, boundary, and scroll-restoration checks. Its remaining false
-`dom-structure-conflict` was an accounting error: all 77 purported conflicts
-were deterministic selections that also reported 77 safely ignored
-lower-priority content roots. Resolved root competition and unresolved root
-ambiguity are now classified separately. This correction still requires an
-authenticated-browser retest.
+36-message run, and a later run showed that safely resolved lower-priority roots
+were being counted as fatal. The corrected authenticated 36-message run passed
+the finalized-array, reconciliation, serializer, preview/save, boundary, root-
+selection, and scroll-restoration checks and produced `reachable`. Cancellation
+and unchanged-retry behavior also passed. Adding one user/assistant turn created
+a distinct immutable 38-message snapshot without mutating the 36-message
+capture, but scroll restoration returned to a different visible message. That
+result truthfully remained `partial` with `scroll-restore-failed`. The current
+recommendation therefore remains **Revise**.
 
 The first real Intransient dogfood run completed the full capture, distillation,
 human-review, confirmation, and search path. Its source nevertheless contained
@@ -105,6 +104,42 @@ preserved. Those DOM concerns are now kept separate from serializer structure.
 Privacy-safe aggregate DOM and serializer diagnostics now distinguish resolved
 root selection from genuine ownership, reconciliation, and emission failures
 without retaining DOM, IDs, or content.
+
+### Operational retest after corrected root accounting
+
+The remaining cancellation, unchanged-retry, and immutable-snapshot tests were
+run against the same authorized authenticated conversation. Only aggregate
+diagnostics and canonical capture metadata were inspected; transcript content,
+cookies, credentials, tokens, raw DOM, and browser-private state were not
+retained or committed.
+
+Cancellation passed. The collection was cancelled before save, the popup
+discarded its pending preview, and the canonical discussion set, immutable blob
+set, derived capture index, capture identities, and file fingerprints remained
+unchanged.
+
+The unchanged retry passed. The first corrected save contained 36 messages—18
+user and 18 assistant—with stable IDs, both boundaries, one connected sequence,
+successful restoration, `completed`, and `reachable`. Repeating collection and
+save without changing the conversation reused the same capture identity. Its
+content hash, canonical hash, capture timestamp, coverage metadata, canonical
+file, and raw blob were unchanged, and no duplicate snapshot or blob appeared.
+
+The immutable-snapshot portion of the expanded test also passed. After exactly
+one new user/assistant turn, collection found 38 messages—19 user and 19
+assistant—with stable IDs, both boundaries, one connected sequence, no gap,
+cycle, reconciliation conflict, DOM conflict, or sequence-invariant failure.
+All finalized and serializer counts were 38; preview/save equality was true.
+Across 42 observed windows, 61 multiple-root observations were matched by 61
+resolved selections and 61 safely ignored lower-priority roots, with zero
+unresolved visible-root conflicts and zero fatal DOM conflicts.
+
+The 38-message collection did not pass the full operational gate. Restoration
+reported `different-visible-message`, so the stop reason was
+`scroll-restore-failed` and completeness was `partial`. The explicit partial-
+save action created a new capture and new content blob under the same external
+conversation identity. The prior 36-message capture, blob bytes, hashes,
+timestamp, counts, coverage metadata, and provenance remained unchanged.
 
 ## Experimental collector
 
@@ -419,13 +454,16 @@ known phrases near the beginning, middle, and end.
     and other content canaries; none may appear.
 13. Start again, cancel, and verify no pending or stored source is created.
 14. Repeat the unchanged save and verify idempotent reuse.
-15. Add a message, repeat, and verify a new immutable snapshot with the same
-    external conversation ID.
+15. Add exactly one user/assistant turn, repeat, and require 38 messages (19
+    user and 19 assistant), a new immutable snapshot with the same external
+    conversation ID, and the prior 36-message capture and blob unchanged.
 
-The structural reconciliation and serializer corrections passed live, and the
-retained DOM proved the 36-record extraction itself was correct. Repeat this
-complete procedure after reloading the root-conflict-accounting correction;
-synthetic evidence alone does not authorize `Proceed`.
+The corrected 36-message run and steps 13–15 now establish cancellation,
+unchanged retry idempotency, and immutable expanded snapshots. The expanded
+38-message run failed step 10 because restoration returned to a different
+visible message. Repeat the procedure with particular attention to the initial
+anchor, restored anchor, and boundary state; content-free evidence must show
+successful restoration before `Proceed`.
 
 ## Success and failure criteria
 
@@ -439,24 +477,24 @@ detachment, ordering, or privacy problems. Stop this strategy if stable identity
 or overlapping windows are not exposed reliably enough to distinguish gaps and
 duplicates.
 
-Current recommendation: **Revise.** Structural reconciliation, final-sequence
-bookkeeping, preview/save identity, and restoration passed in the latest live
-run, and the retained DOM corrected the stale-assistant diagnosis. The remaining
-77 false conflicts were resolved priority decisions, not unsafe roots. `Proceed`
-still requires the authenticated 36-message procedure above to pass after this
-accounting correction with exact counts/ordinals, the copied heading preserved
-inside User 16, ordered canaries, preview equal to saved content, resolved root
-selections allowed, zero unresolved or other fatal conflicts, `completed`, and
-`reachable`. Cancellation must save nothing; an unchanged retry must be
-idempotent; adding a turn must create a new immutable snapshot.
+Current recommendation: **Revise.** The corrected 36-message run was
+`completed` and `reachable`; cancellation saved nothing; an unchanged retry
+reused the existing capture and blob; and one additional turn created a new
+immutable 38-message snapshot without altering the previous capture. Root
+accounting also behaved correctly: resolved lower-priority choices remained
+nonfatal and all genuine conflict categories were zero. However, the expanded
+run returned to a different visible message and stopped with
+`scroll-restore-failed`. `Proceed` still requires a comparable expanded run to
+restore successfully while retaining the same extraction, serializer,
+idempotency, immutability, and privacy results.
 
 ## Alternatives
 
 | Strategy | Assessment |
 | --- | --- |
 | Currently loaded DOM capture | Implemented and truthful; insufficient for long virtualized conversations |
-| Explicit scrolling and window reconciliation | Structural reconciliation and serializer bookkeeping passed live; corrected resolved-root accounting requires the 36-message retest |
-| Repeated immutable snapshot reconciliation | Preserves history safely but cannot prove omitted middle turns were ever observed |
+| Explicit scrolling and window reconciliation | Extraction, reconciliation, serializer bookkeeping, and resolved-root accounting passed live; scroll restoration remains unreliable after expansion |
+| Repeated immutable snapshot reconciliation | Live cancellation, unchanged retry, and expanded immutable snapshots passed; this still cannot prove omitted middle turns were ever observed |
 | User-provided ChatGPT export/import | Strong fallback when an authorized export contains the needed active branch; requires import-format work |
 | User-provided shared or copied transcript | Practical fallback with user-visible scope; fidelity depends on supplied material |
 | Provider-supported API/export integration | Preferred when a documented authorized interface becomes available; none is assumed here |

@@ -232,16 +232,21 @@ selectors reduce but do not eliminate that fragility.
 
 Even a successful experimental result means only **reachable active branch
 collected**. It does not prove a provider-complete export. The transitive-edge
-correction passed authenticated testing. A retained authenticated DOM snapshot
-then corrected the stale-message diagnosis in a 36-message run: the apparent
-second Assistant 15 was a literal copied Markdown heading inside User 16, not
-another message node. On the next authenticated run, all 36 records (18 user and
-18 assistant), stable IDs, boundaries, reconciliation, serializer invariants,
-preview/save equality, and scroll restoration passed. The sole false partial
-was an exact 77-to-77 accounting error: 77 safely ignored lower-priority roots
-were also labeled as 77 DOM conflicts. Resolved selection and unresolved
-equal-authority conflict are now separate categories. The accounting correction
-still requires the documented authenticated-browser retest.
+and resolved-root-accounting corrections passed an authenticated 36-message
+run: 18 user and 18 assistant records, stable IDs, both boundaries, one
+component, valid serialization, preview/save equality, successful restoration,
+and `reachable`. Cancellation produced no persisted source or blob. Repeating
+the unchanged save reused the same capture and immutable blob.
+
+Adding exactly one user/assistant turn then produced a new immutable 38-message
+snapshot while leaving the 36-message capture, blob, and metadata unchanged.
+All extraction, root-selection, reconciliation, and serializer conflict counts
+were zero, including zero unresolved visible-root conflicts; 61 lower-priority
+roots were resolved safely. However, scroll restoration returned to a different
+visible message. The result correctly remained `partial` with
+`scroll-restore-failed`, and saving required the explicit partial-save action.
+Restoration therefore remains the blocking live issue and the spike
+recommendation remains **Revise**.
 
 If connection testing fails:
 
