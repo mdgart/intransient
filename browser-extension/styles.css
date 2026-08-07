@@ -64,6 +64,10 @@ button.secondary {
   background: #555;
 }
 
+button.experimental {
+  background: #7450a8;
+}
+
 button.link {
   background: transparent;
   color: LinkText;
@@ -79,6 +83,39 @@ button.link {
 [data-kind="disconnected"],
 [data-kind="unsupported"] {
   color: #b93636;
+}
+
+.coverage {
+  white-space: pre-wrap;
+  font: 12px/1.45 ui-monospace, monospace;
+}
+
+.transcript-preview {
+  margin-top: 14px;
+}
+
+.transcript-preview h2 {
+  margin: 0 0 4px;
+  font-size: 13px;
+}
+
+.preview-notice {
+  margin: 0 0 6px;
+  color: GrayText;
+  font-size: 12px;
+}
+
+.transcript-preview pre {
+  box-sizing: border-box;
+  max-height: 260px;
+  margin: 0;
+  overflow: auto;
+  padding: 9px;
+  border: 1px solid GrayText;
+  border-radius: 6px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 12px/1.45 ui-monospace, monospace;
 }
 
 body.options {

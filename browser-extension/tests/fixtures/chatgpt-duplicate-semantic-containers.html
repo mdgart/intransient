@@ -1,0 +1,19 @@
+<!doctype html>
+<html>
+  <head><title>Synthetic duplicate container fixture | ChatGPT</title></head>
+  <body>
+    <main>
+      <section data-message-id="message-duplicate">
+        <article data-message-author-role="assistant">
+          <div data-message-content><p>One rendered answer.</p></div>
+        </article>
+        <article data-message-author-role="assistant">
+          <div data-message-content><p>One rendered answer.</p></div>
+        </article>
+      </section>
+      <article data-message-id="message-distinct" data-message-author-role="user">
+        <div data-message-content><p>Same text remains distinct under another ID.</p></div>
+      </article>
+    </main>
+  </body>
+</html>

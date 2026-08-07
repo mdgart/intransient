@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import re
 import sqlite3
@@ -348,6 +349,12 @@ def ingest_bytes(
         occurred_to=capture_metadata.occurred_to,
         external_conversation_id=capture_metadata.external_conversation_id,
         source_locator=capture_metadata.source_locator,
+        capture_scope=capture_metadata.capture_scope,
+        completeness_status=capture_metadata.completeness_status,
+        collection_method=capture_metadata.collection_method,
+        completeness_basis=capture_metadata.completeness_basis,
+        message_count=capture_metadata.message_count,
+        message_role_counts=capture_metadata.message_role_counts,
     )
     record = {
         "format_version": FORMAT_VERSION,
@@ -640,7 +647,7 @@ def rebuild_index(root: Path) -> Path:
         connection = sqlite3.connect(temporary_path)
         connection.executescript(
             """
-            PRAGMA user_version = 2;
+            PRAGMA user_version = 3;
             CREATE TABLE content_blobs(
               content_hash TEXT PRIMARY KEY,
               raw_locator TEXT NOT NULL
@@ -665,7 +672,13 @@ def rebuild_index(root: Path) -> Path:
               project_id TEXT,
               source_locator TEXT,
               original_filename TEXT,
-              content_type TEXT
+              content_type TEXT,
+              capture_scope TEXT,
+              completeness_status TEXT,
+              collection_method TEXT,
+              completeness_basis TEXT,
+              message_count INTEGER,
+              message_role_counts TEXT
             );
             CREATE TABLE nodes(
               id TEXT PRIMARY KEY, type TEXT, statement TEXT, path TEXT, content_hash TEXT
@@ -694,7 +707,7 @@ def rebuild_index(root: Path) -> Path:
             )
             connection.execute(
                 "INSERT INTO sources VALUES "
-                "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     envelope.id,
                     metadata.get("title", ""),
@@ -716,6 +729,18 @@ def rebuild_index(root: Path) -> Path:
                     envelope.source_locator,
                     envelope.original_filename,
                     envelope.content_type,
+                    envelope.capture_scope,
+                    envelope.completeness_status,
+                    envelope.collection_method,
+                    envelope.completeness_basis,
+                    envelope.message_count,
+                    json.dumps(
+                        envelope.message_role_counts,
+                        sort_keys=True,
+                        separators=(",", ":"),
+                    )
+                    if envelope.message_role_counts is not None
+                    else None,
                 ),
             )
         for path in _knowledge_files(root):
@@ -804,6 +829,9 @@ def _connect(root: Path) -> sqlite3.Connection:
         "capture_mode",
         "content_type",
         "occurred_at",
+        "capture_scope",
+        "completeness_status",
+        "message_count",
     }
     if index.exists():
         try:
@@ -856,7 +884,11 @@ def list_sources(
         parameters.append(project_id)
     query += " ORDER BY s.id"
     with _connect(root) as connection:
-        return [dict(row) for row in connection.execute(query, parameters)]
+        rows = [dict(row) for row in connection.execute(query, parameters)]
+    for row in rows:
+        if row.get("message_role_counts"):
+            row["message_role_counts"] = json.loads(row["message_role_counts"])
+    return rows
 
 
 def show_source(root: Path, source_id: str) -> dict[str, Any]:

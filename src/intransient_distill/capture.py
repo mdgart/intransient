@@ -11,6 +11,18 @@ from typing import Protocol
 CAPTURE_ENVELOPE_VERSION = 1
 CAPTURE_ID = re.compile(r"^discussion-[A-Za-z0-9][A-Za-z0-9._-]*$")
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
+COVERAGE_VALUE = re.compile(r"^[a-z][a-z0-9-]{1,63}$")
+CAPTURE_SCOPES = {"currently-loaded-dom", "reachable-active-branch"}
+COMPLETENESS_STATUSES = {"unknown", "partial", "reachable"}
+COLLECTION_METHODS = {"dom-snapshot", "dom-scroll-reconciliation"}
+COVERAGE_FIELDS = (
+    "capture_scope",
+    "completeness_status",
+    "collection_method",
+    "completeness_basis",
+    "message_count",
+    "message_role_counts",
+)
 
 
 class CaptureEnvelopeError(ValueError):
@@ -45,10 +57,18 @@ class CaptureMetadata:
     workspace_id: str | None = None
     project_id: str | None = None
     source_locator: str | None = None
+    capture_scope: str | None = None
+    completeness_status: str | None = None
+    collection_method: str | None = None
+    completeness_basis: str | None = None
+    message_count: int | None = None
+    message_role_counts: dict[str, int] | None = None
 
     def validate(self) -> None:
         for field, value in asdict(self).items():
             if value is None:
+                continue
+            if field in {"message_count", "message_role_counts"}:
                 continue
             if not isinstance(value, str):
                 raise CaptureEnvelopeError(f"{field} must be a string when supplied")
@@ -62,15 +82,49 @@ class CaptureMetadata:
             )
         if self.occurred_at and self.occurred_from:
             raise CaptureEnvelopeError("occurred_at cannot be combined with an occurred time range")
+        supplied_coverage = [getattr(self, field) is not None for field in COVERAGE_FIELDS]
+        if any(supplied_coverage) and not all(supplied_coverage):
+            raise CaptureEnvelopeError("capture coverage fields must be supplied together")
+        if not any(supplied_coverage):
+            return
+        if self.capture_scope not in CAPTURE_SCOPES:
+            raise CaptureEnvelopeError("capture_scope is not supported")
+        if self.completeness_status not in COMPLETENESS_STATUSES:
+            raise CaptureEnvelopeError("completeness_status is not supported")
+        if self.collection_method not in COLLECTION_METHODS:
+            raise CaptureEnvelopeError("collection_method is not supported")
+        if not COVERAGE_VALUE.fullmatch(self.completeness_basis or ""):
+            raise CaptureEnvelopeError("completeness_basis must be a categorical value")
+        if isinstance(self.message_count, bool) or not isinstance(self.message_count, int):
+            raise CaptureEnvelopeError("message_count must be an integer")
+        if self.message_count < 0:
+            raise CaptureEnvelopeError("message_count must not be negative")
+        if not isinstance(self.message_role_counts, dict):
+            raise CaptureEnvelopeError("message_role_counts must be an object")
+        for role, count in self.message_role_counts.items():
+            if not isinstance(role, str) or not COVERAGE_VALUE.fullmatch(role):
+                raise CaptureEnvelopeError("message_role_counts contains an invalid role")
+            if isinstance(count, bool) or not isinstance(count, int) or count < 0:
+                raise CaptureEnvelopeError(
+                    "message_role_counts values must be non-negative integers"
+                )
+        if sum(self.message_role_counts.values()) != self.message_count:
+            raise CaptureEnvelopeError("message_role_counts must sum to message_count")
 
     def normalized(self, default_workspace_id: str | None = None) -> CaptureMetadata:
         self.validate()
-        values = {
-            field: (_normalize_timestamp(value) if field.startswith("occurred_") else value.strip())
-            if value is not None
-            else None
-            for field, value in asdict(self).items()
-        }
+        values: dict[str, object] = {}
+        for field, value in asdict(self).items():
+            if value is None:
+                values[field] = None
+            elif field == "message_role_counts":
+                values[field] = dict(sorted(value.items()))
+            elif field == "message_count":
+                values[field] = value
+            elif field.startswith("occurred_"):
+                values[field] = _normalize_timestamp(value)
+            else:
+                values[field] = value.strip()
         values["workspace_id"] = values["workspace_id"] or default_workspace_id
         normalized = replace(self, **values)
         normalized.validate()
@@ -121,6 +175,12 @@ class CaptureEnvelope:
     occurred_to: str | None = None
     external_conversation_id: str | None = None
     source_locator: str | None = None
+    capture_scope: str | None = None
+    completeness_status: str | None = None
+    collection_method: str | None = None
+    completeness_basis: str | None = None
+    message_count: int | None = None
+    message_role_counts: dict[str, int] | None = None
 
     def validate(self) -> None:
         if self.capture_schema_version != CAPTURE_ENVELOPE_VERSION:
@@ -157,6 +217,12 @@ class CaptureEnvelope:
             workspace_id=self.workspace_id,
             project_id=self.project_id,
             source_locator=self.source_locator,
+            capture_scope=self.capture_scope,
+            completeness_status=self.completeness_status,
+            collection_method=self.collection_method,
+            completeness_basis=self.completeness_basis,
+            message_count=self.message_count,
+            message_role_counts=self.message_role_counts,
         )
         metadata.validate()
 
@@ -189,6 +255,12 @@ class CaptureEnvelope:
             occurred_to=_optional(value, "occurred_to"),
             external_conversation_id=_optional(value, "external_conversation_id"),
             source_locator=_optional(value, "source_locator"),
+            capture_scope=_optional(value, "capture_scope"),
+            completeness_status=_optional(value, "completeness_status"),
+            collection_method=_optional(value, "collection_method"),
+            completeness_basis=_optional(value, "completeness_basis"),
+            message_count=_optional_int(value, "message_count"),
+            message_role_counts=_optional_counts(value, "message_role_counts"),
         )
         envelope.validate()
         return envelope
@@ -197,6 +269,16 @@ class CaptureEnvelope:
 def _optional(value: dict[str, object], key: str) -> str | None:
     item = value.get(key)
     return str(item) if item is not None else None
+
+
+def _optional_int(value: dict[str, object], key: str) -> int | None:
+    item = value.get(key)
+    return item if isinstance(item, int) and not isinstance(item, bool) else None
+
+
+def _optional_counts(value: dict[str, object], key: str) -> dict[str, int] | None:
+    item = value.get(key)
+    return item if isinstance(item, dict) else None  # type: ignore[return-value]
 
 
 PROVENANCE_FIELDS = (
@@ -214,6 +296,12 @@ PROVENANCE_FIELDS = (
     "external_conversation_id",
     "workspace_id",
     "source_locator",
+    "capture_scope",
+    "completeness_status",
+    "collection_method",
+    "completeness_basis",
+    "message_count",
+    "message_role_counts",
 )
 
 

@@ -69,6 +69,15 @@ source_product: ChatGPT
 source_surface: browser-chat
 external_conversation_id: optional-external-id
 source_locator: https://example.com/conversation
+capture_scope: currently-loaded-dom
+completeness_status: unknown
+collection_method: dom-snapshot
+completeness_basis: loaded-dom-only
+message_count: 2
+message_role_counts:
+  user: 1
+  assistant: 1
+  other: 0
 title: Conversation title
 locator: intransient://discussion-example
 raw_locator: sources/raw/sha256-<hash-of-original-bytes>
@@ -87,6 +96,9 @@ part of identity. SQLite derives a many-captures-to-one-blob index from these
 canonical files and lazily rebuilds older indexes that lack the blob table.
 Capture Envelope v1 and its duplicate rules are defined in
 [Provider-neutral capture foundation](CAPTURE_FOUNDATION.md).
+The six coverage fields are optional as one atomic set. Older sources omit them
+and remain valid. SQLite indexes them through lazy rebuild without rewriting
+canonical discussions.
 
 ## Proposal runs
 

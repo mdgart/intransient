@@ -35,6 +35,8 @@ end-to-end, human-reviewed Intransient workflow.
   source interactions and proposed artifacts
 - [Browser capture](docs/BROWSER_CAPTURE.md): local receiver, Chromium preview,
   security model, setup, and limitations
+- [ChatGPT capture-completeness spike](docs/CHATGPT_CAPTURE_COMPLETENESS_SPIKE.md):
+  experimental scrolling, reconciliation, coverage semantics, and live test
 - [Knowledge Lens](docs/KNOWLEDGE_LENS.md): canonical planned skill-context
   concept and governance principles
 - [Seed corpus](eval/corpus/001-planning-exchange.md): initial smoke-test input
@@ -47,9 +49,10 @@ Distillation spike: passed with caveats.
 
 Current baseline: `distillation-v2` with schema v1.
 
-Current phase: dogfood the first end-to-end human-reviewed Intransient workflow.
+Current phase: evaluate truthful active-branch collection from long or
+virtualized ChatGPT conversations.
 
-The next product slice is:
+The established product path is:
 
 ```text
 ingest source
@@ -85,6 +88,42 @@ CaptureRequest/CaptureSink path; it does not invoke a model or create knowledge
 automatically. See [Browser capture](docs/BROWSER_CAPTURE.md) for security,
 setup, limitations, and troubleshooting. The planned skill-integration concept
 is defined by the canonical [Knowledge Lens](docs/KNOWLEDGE_LENS.md) decision.
+
+The current spike adds an explicitly activated **Collect reachable conversation
+(Experimental)** workflow for long or virtualized ChatGPT conversations. It
+shows stable-ID, boundary, gap, conflict, and role-count evidence plus a bounded,
+scrollable unsaved Markdown transcript preview before a separate save action.
+The reconciler treats repeated observations idempotently, removes only proven
+transitive ordering shortcuts before branch checks, and reports privacy-safe
+conflict categories. A retained authenticated DOM snapshot established that a
+copied Markdown heading was source content, not another message. A later run
+showed that 77 safely resolved lower-priority roots were also being counted as
+fatal; resolved root competition and unresolved equal-authority conflicts are
+now classified separately. The corrected 36-message run reached both
+boundaries, reconciled 18 user and 18 assistant records, restored the reading
+position, and produced `reachable`. Cancellation persisted nothing, and an
+unchanged retry reused the same capture and blob. After exactly one additional
+user/assistant turn, extraction and immutable snapshot creation succeeded with
+38 records, but restoration returned to a different visible message. The old
+collector incorrectly turned that independent UX failure into
+`scroll-restore-failed` / `partial` even though every capture and persistence
+gate passed.
+
+The corrected collector separates capture completeness, persistence, and
+reading-position restoration. Bottom-origin runs return to the current bottom;
+middle-origin runs prefer the same stable message and offset, with the original
+pixel position as fallback. A genuine restoration failure remains visible as a
+non-fatal preview/diagnostic warning but no longer downgrades an otherwise
+`completed` / `reachable` capture or replaces the normal save action. The
+authenticated 38-message retest passed with 19 user and 19 assistant messages,
+stable IDs, both boundaries, one connected sequence, `completed`, `reachable`,
+and successful `current-bottom` restoration. The normal save created a distinct
+reachable capture that reused the existing immutable 38-message blob; the prior
+36-message capture and historical partial 38-message capture remained
+unchanged. The spike recommendation is now **Proceed**. See the
+[authenticated-browser evidence](docs/CHATGPT_CAPTURE_COMPLETENESS_SPIKE.md#authenticated-browser-evidence);
+successful active-branch collection still does not prove provider-export
+completeness.
 
 Install the checkout and initialize a workspace:
 
@@ -147,7 +186,7 @@ intransient receiver start --workspace ./my-project
 
 Load `browser-extension/` with Chromium's **Load unpacked**, enter the loopback
 URL and printed pairing token in **Connection setup**, open a supported
-`chatgpt.com/c/…` conversation, and click **Remember this conversation**. Then
+`chatgpt.com/c/…` conversation, and click **Remember loaded messages**. Then
 verify the capture:
 
 ```sh

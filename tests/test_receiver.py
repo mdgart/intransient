@@ -64,6 +64,12 @@ def payload(content: str = "# Synthetic conversation\n\n## User\n\nHello.\n") ->
             "source_surface": "browser-chat",
             "external_conversation_id": "00000000-0000-4000-8000-000000000001",
             "source_locator": "https://chatgpt.com/c/00000000-0000-4000-8000-000000000001",
+            "capture_scope": "currently-loaded-dom",
+            "completeness_status": "unknown",
+            "collection_method": "dom-snapshot",
+            "completeness_basis": "loaded-dom-only",
+            "message_count": 1,
+            "message_role_counts": {"user": 1, "assistant": 0, "other": 0},
         },
     }
 
@@ -219,6 +225,21 @@ def test_capture_enforces_payload_size_limit(tmp_path: Path) -> None:
     assert response.body["error"]["code"] == "payload_too_large"  # type: ignore[index]
 
 
+def test_capture_rejects_incomplete_or_inconsistent_coverage_metadata(tmp_path: Path) -> None:
+    application = ReceiverApplication(workspace(tmp_path), TOKEN)
+    incomplete = payload()
+    del incomplete["metadata"]["completeness_basis"]  # type: ignore[index]
+    inconsistent = payload()
+    inconsistent["metadata"]["message_count"] = 2  # type: ignore[index]
+
+    incomplete_response = submit(application, incomplete)
+    inconsistent_response = submit(application, inconsistent)
+
+    assert incomplete_response.status == 400
+    assert inconsistent_response.status == 400
+    assert incomplete_response.body["error"]["code"] == "invalid_capture"  # type: ignore[index]
+
+
 @dataclass
 class RecordingSink:
     requests: list[CaptureRequest] = field(default_factory=list)
@@ -245,6 +266,12 @@ def test_capture_delegates_exact_utf8_bytes_to_capture_sink(tmp_path: Path) -> N
     assert response.status == 201
     assert sink.requests[0].content == text.encode("utf-8")
     assert sink.requests[0].metadata.source_provider == "openai"
+    assert sink.requests[0].metadata.capture_scope == "currently-loaded-dom"
+    assert sink.requests[0].metadata.message_role_counts == {
+        "user": 1,
+        "assistant": 0,
+        "other": 0,
+    }
     assert str(root) not in json.dumps(response.body)
     assert TOKEN not in json.dumps(response.body)
 
@@ -256,10 +283,16 @@ def test_browser_capture_idempotency_snapshots_index_and_rebuild(tmp_path: Path)
 
     first = submit(application, first_payload)
     duplicate = submit(application, first_payload)
-    expanded = submit(
-        application,
-        payload("# Synthetic conversation\n\n## User\n\nHello.\n\n## Assistant\n\nHi.\n"),
+    expanded_payload = payload(
+        "# Synthetic conversation\n\n## User\n\nHello.\n\n## Assistant\n\nHi.\n"
     )
+    expanded_payload["metadata"]["message_count"] = 2  # type: ignore[index]
+    expanded_payload["metadata"]["message_role_counts"] = {  # type: ignore[index]
+        "user": 1,
+        "assistant": 1,
+        "other": 0,
+    }
+    expanded = submit(application, expanded_payload)
 
     assert first.status == 201
     assert first.body["status"] == "captured"  # type: ignore[index]
@@ -281,6 +314,7 @@ def test_browser_capture_idempotency_snapshots_index_and_rebuild(tmp_path: Path)
     rows_before = list_sources(root, source_provider="openai", source_product="chatgpt")
     assert {row["id"] for row in rows_before} == {first_id, expanded_id}
     assert show_source(root, first_id)["source_surface"] == "browser-chat"
+    assert show_source(root, first_id)["capture_scope"] == "currently-loaded-dom"
 
     rebuild_index(root)
     rows_after = list_sources(root, source_provider="openai", source_product="chatgpt")

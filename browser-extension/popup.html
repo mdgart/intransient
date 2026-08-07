@@ -19,8 +19,23 @@
         <dd id="workspace">Not connected</dd>
       </dl>
       <p id="status" role="status">Checking this tab and receiver…</p>
+      <pre id="coverage" class="coverage" hidden></pre>
+      <section id="transcript-preview" class="transcript-preview" hidden>
+        <h2>Unsaved transcript preview</h2>
+        <p id="preview-notice" class="preview-notice"></p>
+        <pre id="preview-output"></pre>
+      </section>
+      <details id="diagnostics" hidden>
+        <summary>Privacy-safe diagnostics</summary>
+        <pre id="diagnostic-output" class="coverage"></pre>
+      </details>
       <p id="capture-id" class="identifier" hidden></p>
-      <button id="remember" type="button" disabled>Remember this conversation</button>
+      <button id="remember" type="button" disabled>Remember loaded messages</button>
+      <button id="collect" type="button" class="experimental" disabled>
+        Collect reachable conversation (Experimental)
+      </button>
+      <button id="save-collection" type="button" hidden>Save collected snapshot</button>
+      <button id="cancel-collection" type="button" class="secondary" hidden>Cancel</button>
       <button id="test" type="button" class="secondary">Test connection</button>
       <button id="options" type="button" class="link">Connection setup</button>
     </main>

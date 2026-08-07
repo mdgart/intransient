@@ -35,17 +35,28 @@
           ? { external_conversation_id: capture.externalConversationId }
           : {}),
         ...(capture.sourceLocator ? { source_locator: capture.sourceLocator } : {}),
+        ...(capture.coverage
+          ? {
+              capture_scope: capture.coverage.captureScope,
+              completeness_status: capture.coverage.completenessStatus,
+              collection_method: capture.coverage.collectionMethod,
+              completeness_basis: capture.coverage.completenessBasis,
+              message_count: capture.coverage.messageCount,
+              message_role_counts: capture.coverage.roleCounts,
+            }
+          : {}),
       },
     };
   }
 
   function captureSummary(capture) {
     return {
-      scope: "currently-loaded",
+      scope: capture.messageScope,
       total: capture.messageCount,
       roles: {
         user: capture.roleCounts.user,
         assistant: capture.roleCounts.assistant,
+        other: capture.roleCounts.other || 0,
       },
     };
   }

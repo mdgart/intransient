@@ -11,7 +11,35 @@
     if (!summary) return "";
     const user = summary.roles?.user ?? 0;
     const assistant = summary.roles?.assistant ?? 0;
-    return `${summary.total} currently loaded messages (${user} user, ${assistant} assistant)`;
+    const other = summary.roles?.other ?? 0;
+    const scope =
+      summary.scope === "reachable-active-branch"
+        ? "reachable active-branch messages"
+        : "currently loaded messages";
+    const otherText = other ? `, ${other} other` : "";
+    return `${summary.total} ${scope} (${user} user, ${assistant} assistant${otherText})`;
+  }
+
+  function collectionPreviewState(result) {
+    const summary = result.summary;
+    const reliable = summary.completenessStatus === "reachable";
+    const prefix = reliable ? "Reachable active branch collected" : "Partial or unknown collection";
+    const restorationWarning = summary.scrollRestorationWarning || null;
+    return {
+      kind: "collection-preview",
+      message:
+        `${prefix}: ${summary.total} messages (${summary.roles.user} user, ` +
+        `${summary.roles.assistant} assistant, ${summary.roles.other || 0} other). ` +
+        "This does not prove provider-export completeness." +
+        (restorationWarning ? ` Warning: ${restorationWarning}` : ""),
+      collectionSummary: summary,
+      diagnostic: result.diagnostic,
+      transcriptPreview: result.transcriptPreview || null,
+      restorationWarning,
+      partial: !reliable,
+      saveLabel: reliable ? "Save collected snapshot" : "Save partial snapshot anyway",
+      saveEnabled: result.requiresConfirmation && summary.total > 0 && summary.payloadWithinLimit,
+    };
   }
 
   function resultState(result) {
@@ -36,6 +64,8 @@
 
   function createPopupController(view, client) {
     let detected = null;
+    let collecting = false;
+    let preview = null;
 
     async function start() {
       view.render({ kind: "checking", message: "Checking this tab and receiver…" });
@@ -59,7 +89,7 @@
         const status = await client.status();
         view.render({
           kind: "ready",
-          message: "Ready to remember the visible conversation.",
+          message: "Ready to capture currently loaded messages or run the experimental collector.",
           product: detection.product,
           workspaceName: status.workspace.name,
         });
@@ -81,6 +111,60 @@
       }
     }
 
+    async function collect() {
+      collecting = true;
+      view.render({ kind: "collecting", message: "Collecting… 0 unique messages observed" });
+      try {
+        const result = await client.collect();
+        if (result.status === "collection-cancelled") {
+          view.render({ kind: "ready", message: "Collection cancelled; no source was saved." });
+        } else {
+          preview = collectionPreviewState(result);
+          view.render(preview);
+        }
+      } catch (error) {
+        view.render({ kind: "error", message: error.message });
+      } finally {
+        collecting = false;
+      }
+    }
+
+    async function saveCollection() {
+      view.render({ kind: "saving", message: "Saving the inspected collection snapshot…" });
+      try {
+        view.render(resultState(await client.saveCollection()));
+        preview = null;
+      } catch (error) {
+        if (preview) {
+          view.render({
+            ...preview,
+            message: `Not saved: ${error.message} The collection remains available to retry or cancel.`,
+          });
+        } else {
+          view.render({ kind: "error", message: error.message });
+        }
+      }
+    }
+
+    async function cancelCollection() {
+      try {
+        if (collecting) await client.cancelCollection();
+        else await client.discardCollection();
+        preview = null;
+        view.render({ kind: "ready", message: "Collection cancelled; no source was saved." });
+      } catch (error) {
+        view.render({ kind: "error", message: error.message });
+      }
+    }
+
+    function progress(value) {
+      if (!collecting) return;
+      view.render({
+        kind: "collecting",
+        message: `Collecting… ${value.uniqueMessageCount} unique messages observed`,
+      });
+    }
+
     async function testConnection() {
       try {
         const status = await client.status();
@@ -98,9 +182,20 @@
     }
 
     view.onRemember(remember);
+    view.onCollect(collect);
+    view.onSaveCollection(saveCollection);
+    view.onCancelCollection(cancelCollection);
     view.onTestConnection(testConnection);
-    return { start, remember, testConnection };
+    return {
+      cancelCollection,
+      collect,
+      progress,
+      remember,
+      saveCollection,
+      start,
+      testConnection,
+    };
   }
 
-  return { createPopupController, messageCountSummary, resultState };
+  return { collectionPreviewState, createPopupController, messageCountSummary, resultState };
 });

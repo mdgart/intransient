@@ -1,0 +1,38 @@
+<!doctype html>
+<html>
+  <head><title>Synthetic unresolved DOM conflicts | ChatGPT</title></head>
+  <body>
+    <main>
+      <section data-message-id="owner-role-conflict">
+        <article data-message-author-role="assistant">
+          <div class="markdown"><p>Same visible content.</p></div>
+        </article>
+        <article data-message-author-role="user">
+          <div class="markdown"><p>Same visible content.</p></div>
+        </article>
+      </section>
+      <section data-message-id="owner-content-conflict">
+        <article data-message-author-role="assistant">
+          <div class="markdown"><p>First owner representation.</p></div>
+        </article>
+        <article data-message-author-role="assistant">
+          <div class="markdown"><p>Second owner representation.</p></div>
+        </article>
+      </section>
+      <article data-message-id="shared-stable-id" data-message-author-role="assistant">
+        <div class="markdown"><p>First DOM owner.</p></div>
+      </article>
+      <article data-message-id="shared-stable-id" data-message-author-role="assistant">
+        <div class="markdown"><p>Second DOM owner.</p></div>
+      </article>
+      <article data-message-id="active-branch-conflict" data-message-author-role="assistant">
+        <div class="markdown" data-branch-active="true"><p>Active branch alpha.</p></div>
+        <div class="markdown" data-branch-active="true"><p>Active branch beta.</p></div>
+      </article>
+      <article data-message-id="dom-order-conflict" data-message-author-role="assistant">
+        <div class="markdown"><p>Equal authority first.</p></div>
+        <div class="markdown"><p>Equal authority second.</p></div>
+      </article>
+    </main>
+  </body>
+</html>
