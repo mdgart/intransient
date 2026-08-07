@@ -104,9 +104,23 @@ boundaries, reconciled 18 user and 18 assistant records, restored the reading
 position, and produced `reachable`. Cancellation persisted nothing, and an
 unchanged retry reused the same capture and blob. After exactly one additional
 user/assistant turn, extraction and immutable snapshot creation succeeded with
-38 records, but restoration returned to a different visible message. That
-snapshot truthfully remained `partial` with `scroll-restore-failed`, so the
-current recommendation remains **Revise**. See the
+38 records, but restoration returned to a different visible message. The old
+collector incorrectly turned that independent UX failure into
+`scroll-restore-failed` / `partial` even though every capture and persistence
+gate passed.
+
+The corrected collector separates capture completeness, persistence, and
+reading-position restoration. Bottom-origin runs return to the current bottom;
+middle-origin runs prefer the same stable message and offset, with the original
+pixel position as fallback. A genuine restoration failure remains visible as a
+non-fatal preview/diagnostic warning but no longer downgrades an otherwise
+`completed` / `reachable` capture or replaces the normal save action. The
+authenticated 38-message retest passed with 19 user and 19 assistant messages,
+stable IDs, both boundaries, one connected sequence, `completed`, `reachable`,
+and successful `current-bottom` restoration. The normal save created a distinct
+reachable capture that reused the existing immutable 38-message blob; the prior
+36-message capture and historical partial 38-message capture remained
+unchanged. The spike recommendation is now **Proceed**. See the
 [authenticated-browser evidence](docs/CHATGPT_CAPTURE_COMPLETENESS_SPIKE.md#authenticated-browser-evidence);
 successful active-branch collection still does not prove provider-export
 completeness.

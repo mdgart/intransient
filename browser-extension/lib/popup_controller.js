@@ -24,15 +24,18 @@
     const summary = result.summary;
     const reliable = summary.completenessStatus === "reachable";
     const prefix = reliable ? "Reachable active branch collected" : "Partial or unknown collection";
+    const restorationWarning = summary.scrollRestorationWarning || null;
     return {
       kind: "collection-preview",
       message:
         `${prefix}: ${summary.total} messages (${summary.roles.user} user, ` +
         `${summary.roles.assistant} assistant, ${summary.roles.other || 0} other). ` +
-        "This does not prove provider-export completeness.",
+        "This does not prove provider-export completeness." +
+        (restorationWarning ? ` Warning: ${restorationWarning}` : ""),
       collectionSummary: summary,
       diagnostic: result.diagnostic,
       transcriptPreview: result.transcriptPreview || null,
+      restorationWarning,
       partial: !reliable,
       saveLabel: reliable ? "Save collected snapshot" : "Save partial snapshot anyway",
       saveEnabled: result.requiresConfirmation && summary.total > 0 && summary.payloadWithinLimit,

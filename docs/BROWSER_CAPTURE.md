@@ -195,11 +195,21 @@ or preview/save mismatch prevent `reachable`, set a categorical partial basis,
 and suppress the normal save label in favor of the explicit partial-save
 action. No invariant silently removes, merges, escapes, or rewrites body text.
 
-Scroll restoration uses the same visible stable message and its relative offset
-when available, with a 32-pixel tolerance for browser layout drift. A changed
-message or boundary position remains a failure. Diagnostics report only
-aggregate reconciliation, DOM-ownership, and final-sequence categories plus
-categorical restoration outcomes, never transcript text or stable IDs.
+Capture completeness and reading-position restoration are independent results.
+For a middle-of-conversation starting point, restoration first returns to the
+original pixel position so virtualized content can render, then relocates the
+same visible stable message and corrects its relative offset within a 32-pixel
+tolerance. If that anchor is unavailable, the original pixel position is the
+fallback. A user who started at the bottom is returned to the current bottom;
+conversation growth may legitimately change the visible anchor there. Starting
+at the top restores the top boundary.
+
+A failed restoration remains visible through `scrollRestored`,
+`scrollRestorationStatus`, and a clear non-fatal warning in diagnostics and the
+preview. It does not change otherwise valid `completed` / `reachable` capture
+evidence or replace the normal save action. Diagnostics report only aggregate
+reconciliation, DOM-ownership, and final-sequence categories plus categorical
+restoration outcomes, never transcript text or stable IDs.
 DOM diagnostics separately report
 `multiple-visible-content-roots-observed`,
 `resolved-content-root-selections`,
@@ -242,11 +252,23 @@ Adding exactly one user/assistant turn then produced a new immutable 38-message
 snapshot while leaving the 36-message capture, blob, and metadata unchanged.
 All extraction, root-selection, reconciliation, and serializer conflict counts
 were zero, including zero unresolved visible-root conflicts; 61 lower-priority
-roots were resolved safely. However, scroll restoration returned to a different
-visible message. The result correctly remained `partial` with
-`scroll-restore-failed`, and saving required the explicit partial-save action.
-Restoration therefore remains the blocking live issue and the spike
-recommendation remains **Revise**.
+roots were resolved safely. That run also exposed an independent restoration
+failure: it returned to a different visible message. The earlier implementation
+incorrectly rewrote the successful capture stop reason to
+`scroll-restore-failed` and downgraded completeness to `partial`.
+
+The corrected implementation reserves `partial` for content-affecting failures.
+It restores a bottom-origin collection to the current bottom, restores a middle
+position by stable anchor and offset when possible, falls back to pixels only
+when the anchor cannot be found, and reports any remaining restoration failure
+as a non-fatal warning while keeping an otherwise complete capture normally
+saveable. The authenticated 38-message retest then passed with 19 user and 19
+assistant records, stable IDs, both boundaries, one connected sequence,
+`completed`, `reachable`, and `current-bottom` restoration. Its normal save
+created a new reachable capture record referencing the existing immutable
+38-message blob. No additional blob was created, and both the prior 36-message
+capture and historical partial 38-message capture remained unchanged. The
+spike recommendation is now **Proceed**.
 
 If connection testing fails:
 

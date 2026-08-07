@@ -341,6 +341,7 @@ test("scroll position is restored after collector failure", async () => {
 test("small pixel restoration drift on the same visible message passes", async () => {
   const { environment } = virtualEnvironment(messages(12), {
     windowSize: 4,
+    position: 5,
     restoreOffset: 12,
   });
   const result = await collector.collectReachable(environment, { restorationTolerancePx: 32 });
@@ -350,7 +351,7 @@ test("small pixel restoration drift on the same visible message passes", async (
   assert.equal(result.stopReason, "completed");
 });
 
-test("restoration to a materially different visible message fails", async () => {
+test("complete capture plus failed restoration remains reachable with a warning", async () => {
   const { environment } = virtualEnvironment(messages(12), {
     windowSize: 4,
     position: 5,
@@ -360,19 +361,152 @@ test("restoration to a materially different visible message fails", async () => 
 
   assert.equal(result.scrollRestored, false);
   assert.equal(result.scrollRestorationStatus, "different-visible-message");
-  assert.equal(result.stopReason, "scroll-restore-failed");
-  assert.equal(result.coverage.completenessStatus, "partial");
+  assert.equal(result.stopReason, "completed");
+  assert.equal(result.coverage.completenessStatus, "reachable");
+  const publicResult = collector.publicResult(result, "adapter-test", 100, "preview");
+  assert.equal(publicResult.summary.completenessStatus, "reachable");
+  assert.equal(publicResult.summary.scrollRestored, false);
+  assert.equal(
+    publicResult.summary.scrollRestorationWarning,
+    "Reading position was not restored (different-visible-message); this is a non-fatal operational warning separate from capture completeness.",
+  );
+  assert.equal(publicResult.diagnostic.scrollRestorationWarning, publicResult.summary.scrollRestorationWarning);
+});
+
+test("bottom restoration targets the current bottom after one turn is added", async () => {
+  const container = {
+    scrollTop: 800,
+    clientHeight: 200,
+    scrollHeight: 1000,
+    isConnected: true,
+    getBoundingClientRect: () => ({ top: 0, bottom: 200 }),
+  };
+  const renderedMessages = [
+    {
+      stableId: "synthetic-old-tail",
+      getBoundingClientRect: () => ({ top: 100, bottom: 200 }),
+    },
+  ];
+  const document = { querySelectorAll: () => renderedMessages };
+  const environment = collector.browserEnvironment(
+    document,
+    {
+      findScrollContainer: () => container,
+      stableMessageId: (message) => message.stableId,
+      extractMessageWindow: () => ({ messages: [] }),
+    },
+    { cancelled: false },
+  );
+  const before = environment.restorationState();
+
+  renderedMessages.push(
+    {
+      stableId: "synthetic-new-user",
+      getBoundingClientRect: () => ({ top: 200, bottom: 300 }),
+    },
+    {
+      stableId: "synthetic-new-assistant",
+      getBoundingClientRect: () => ({ top: 300, bottom: 400 }),
+    },
+  );
+  container.scrollHeight = 1200;
+  container.scrollTop = 0;
+  await environment.restore(800, before, 0);
+  const after = environment.restorationState();
+
+  assert.equal(container.scrollTop, 1000);
+  assert.equal(after.atBottom, true);
+  assert.equal(collector.restorationStatus(before, after, 32), "current-bottom");
+});
+
+test("middle restoration relocates the same stable anchor and offset", async () => {
+  const container = {
+    scrollTop: 400,
+    clientHeight: 200,
+    scrollHeight: 1000,
+    isConnected: true,
+    getBoundingClientRect: () => ({ top: 100, bottom: 300 }),
+  };
+  let layoutShift = 0;
+  const anchor = {
+    stableId: "synthetic-middle-anchor",
+    getBoundingClientRect: () => ({
+      top: 530 + layoutShift - container.scrollTop,
+      bottom: 630 + layoutShift - container.scrollTop,
+    }),
+  };
+  const document = { querySelectorAll: () => [anchor] };
+  const environment = collector.browserEnvironment(
+    document,
+    {
+      findScrollContainer: () => container,
+      stableMessageId: (message) => message.stableId,
+      extractMessageWindow: () => ({ messages: [] }),
+    },
+    { cancelled: false },
+  );
+  const before = environment.restorationState();
+
+  layoutShift = 20;
+  container.scrollTop = 800;
+  await environment.restore(400, before, 0);
+  const after = environment.restorationState();
+
+  assert.equal(container.scrollTop, 420);
+  assert.equal(after.anchorKey, before.anchorKey);
+  assert.equal(after.anchorOffset, before.anchorOffset);
+  assert.equal(collector.restorationStatus(before, after, 32), "same-visible-message");
+});
+
+test("missing stable anchor falls back to the original pixel position", async () => {
+  const container = {
+    scrollTop: 400,
+    clientHeight: 200,
+    scrollHeight: 1000,
+    isConnected: true,
+    getBoundingClientRect: () => ({ top: 100, bottom: 300 }),
+  };
+  const anchor = {
+    stableId: "synthetic-disappearing-anchor",
+    getBoundingClientRect: () => ({ top: 130, bottom: 230 }),
+  };
+  let anchors = [anchor];
+  const document = { querySelectorAll: () => anchors };
+  const environment = collector.browserEnvironment(
+    document,
+    {
+      findScrollContainer: () => container,
+      stableMessageId: (message) => message.stableId,
+      extractMessageWindow: () => ({ messages: [] }),
+    },
+    { cancelled: false },
+  );
+  const before = environment.restorationState();
+
+  anchors = [];
+  container.scrollTop = 800;
+  await environment.restore(400, before, 0);
+  const after = environment.restorationState();
+
+  assert.equal(container.scrollTop, 400);
+  assert.equal(after.anchorKey, null);
+  assert.equal(collector.restorationStatus(before, after, 32), "exact-scroll-position");
 });
 
 test("privacy diagnostics exclude content, IDs, titles, URLs, tokens, paths, and raw DOM", async () => {
   const canary = [
+    ...messages(2, "privacy-before"),
     {
       stableId: "message-private-canary-id",
       role: "user",
       markdown: "CANARY-TRANSCRIPT-SECRET",
     },
+    ...messages(2, "privacy-after"),
   ];
   const { environment } = virtualEnvironment(canary, {
+    windowSize: 2,
+    position: 2,
+    restorePositionDelta: -1,
     structureDiagnostics: {
       categoryCounts: {
         "semantic-containers-observed": 1,
@@ -412,6 +546,8 @@ test("privacy diagnostics exclude content, IDs, titles, URLs, tokens, paths, and
     true,
   );
   assert.equal(typeof diagnostic.scrollRestorationStatus, "string");
+  assert.equal(typeof diagnostic.scrollRestorationWarning, "string");
+  assert.match(diagnostic.scrollRestorationWarning, /non-fatal operational warning/);
   assert.equal(typeof diagnostic.domStructureConflictCategoryCounts, "object");
   assert.equal(
     Object.hasOwn(diagnostic.domStructureConflictCategoryCounts, "message-private-canary-id"),

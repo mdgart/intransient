@@ -219,6 +219,51 @@ test("experimental collection previews before receiver submission", async () => 
   assert.equal(page.renders.at(-1).kind, "success");
 });
 
+test("restoration warning remains visible while normal reachable save stays available", () => {
+  const state = collectionPreviewState({
+    requiresConfirmation: true,
+    summary: {
+      total: 38,
+      roles: { user: 19, assistant: 19, other: 0 },
+      stableIdsAvailable: true,
+      reachedTop: true,
+      reachedBottom: true,
+      connected: true,
+      conflicts: 0,
+      gaps: "none-observed",
+      completenessStatus: "reachable",
+      stopReason: "completed",
+      scrollRestored: false,
+      scrollRestorationStatus: "different-visible-message",
+      scrollRestorationWarning:
+        "Reading position was not restored (different-visible-message); this is a non-fatal operational warning separate from capture completeness.",
+      payloadWithinLimit: true,
+    },
+    diagnostic: {
+      scrollRestored: false,
+      scrollRestorationStatus: "different-visible-message",
+      scrollRestorationWarning:
+        "Reading position was not restored (different-visible-message); this is a non-fatal operational warning separate from capture completeness.",
+    },
+    transcriptPreview: { text: "synthetic reachable transcript", truncated: false },
+  });
+
+  assert.equal(state.partial, false);
+  assert.equal(state.saveEnabled, true);
+  assert.equal(state.saveLabel, "Save collected snapshot");
+  assert.match(state.message, /Warning: Reading position was not restored/);
+  assert.match(state.message, /non-fatal operational warning/);
+  assert.equal(state.restorationWarning, state.collectionSummary.scrollRestorationWarning);
+});
+
+test("popup renders restoration separately from completeness", () => {
+  const source = fs.readFileSync(path.join(__dirname, "../popup.js"), "utf8");
+
+  assert.match(source, /Completeness:/);
+  assert.match(source, /Reading position restored:/);
+  assert.match(source, /scrollRestorationWarning/);
+});
+
 test("partial collection requires an explicit save-anyway state and can be discarded", async () => {
   const page = fixture();
   let discardCalls = 0;

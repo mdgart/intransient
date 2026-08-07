@@ -10,9 +10,13 @@ the finalized-array, reconciliation, serializer, preview/save, boundary, root-
 selection, and scroll-restoration checks and produced `reachable`. Cancellation
 and unchanged-retry behavior also passed. Adding one user/assistant turn created
 a distinct immutable 38-message snapshot without mutating the 36-message
-capture, but scroll restoration returned to a different visible message. That
-result truthfully remained `partial` with `scroll-restore-failed`. The current
-recommendation therefore remains **Revise**.
+capture. That run passed every capture and persistence invariant but exposed a
+separate scroll-restoration failure. The implementation now keeps capture
+completeness, persistence correctness, and reading-position restoration as
+three distinct results. The authenticated 38-message retest passed all three:
+19 user and 19 assistant messages, stable IDs, both boundaries, one connected
+sequence, `completed`, `reachable`, and successful `current-bottom`
+restoration. The recommendation is now **Proceed**.
 
 The first real Intransient dogfood run completed the full capture, distillation,
 human-review, confirmation, and search path. Its source nevertheless contained
@@ -134,12 +138,37 @@ Across 42 observed windows, 61 multiple-root observations were matched by 61
 resolved selections and 61 safely ignored lower-priority roots, with zero
 unresolved visible-root conflicts and zero fatal DOM conflicts.
 
-The 38-message collection did not pass the full operational gate. Restoration
-reported `different-visible-message`, so the stop reason was
-`scroll-restore-failed` and completeness was `partial`. The explicit partial-
-save action created a new capture and new content blob under the same external
+The 38-message collection passed the capture and persistence gates but failed
+the then-coupled restoration gate. Restoration reported
+`different-visible-message`; the old implementation rewrote the stop reason to
+`scroll-restore-failed` and completeness to `partial`. The explicit partial-save
+action created a new capture and new content blob under the same external
 conversation identity. The prior 36-message capture, blob bytes, hashes,
-timestamp, counts, coverage metadata, and provenance remained unchanged.
+timestamp, counts, coverage metadata, and provenance remained unchanged. That
+historical run motivated the independent restoration model below.
+
+### Authenticated retest after restoration separation
+
+The corrected build was reloaded against the same authorized 38-message
+conversation. The popup reported 19 user messages, 19 assistant messages, zero
+other messages, stable IDs, both boundaries reached, one connected sequence,
+`completed`, `reachable`, and `current-bottom` restoration. Because `reachable`
+is emitted only after reconciliation, fatal DOM classification, finalized-array
+validation, and serializer validation pass, this also establishes that no
+content-affecting conflict or invariant failure survived the collection.
+
+The normal **Save collected snapshot** action was available and succeeded. The
+corrected reachable coverage metadata produced a distinct capture record while
+reusing the existing immutable 38-message content blob. The canonical
+discussion count increased by one and the blob count did not change. The prior
+36-message capture and the historical partial 38-message capture retained their
+original canonical fingerprints, content hashes, timestamps, counts, coverage,
+and provenance. No metadata was merged or overwritten.
+
+Only aggregate popup results and canonical metadata were recorded. Conversation
+content, raw authenticated DOM, stable message IDs, cookies, credentials,
+tokens, browser profiles, receiver state, and generated workspace data were not
+added to the repository.
 
 ## Experimental collector
 
@@ -163,7 +192,9 @@ Markdown transcript preview. Preview text remains local to the extension until
 save. It is bounded to 64 KiB for popup responsiveness and says when the full
 unsaved collection is larger. Saving requires a separate click. Partial or
 unknown results are labeled **Save partial snapshot anyway** and are never
-submitted silently.
+submitted silently. A restoration failure is instead shown as a non-fatal
+warning and does not replace the normal save action when capture completeness
+is `reachable`.
 
 ## Stable message identity and DOM windows
 
@@ -303,12 +334,13 @@ never claims provider-export completeness.
 | --- | --- | --- |
 | Currently loaded messages | `currently-loaded-dom` / `unknown` | One rendered DOM snapshot only |
 | Reachable active branch collected | `reachable-active-branch` / `reachable` | Both page boundaries were observed and one connected, conflict-free stable-ID sequence was reconciled |
-| Partial collection | `reachable-active-branch` / `partial` | A gap, conflict, mutation, final-sequence invariant failure, limit, or error occurred |
+| Partial collection | `reachable-active-branch` / `partial` | A content-affecting gap, conflict, mutation, final-sequence invariant failure, limit, or collection error occurred |
 | Unknown completeness | `reachable-active-branch` / `unknown` | Stable identity or another prerequisite for reliable reconciliation was unavailable |
 
 `reachable` means reachable through the active rendered branch under this
 collector. It does not mean complete provider export. Reaching the current page
-boundaries alone never establishes completeness.
+boundaries alone never establishes completeness. Reading-position restoration
+is an operational UX result and cannot promote or downgrade capture evidence.
 
 Capture Envelope v1 accepts an optional atomic set of provider-neutral fields:
 
@@ -329,8 +361,8 @@ The popup can display a local diagnostic record containing only extension and
 adapter versions, window and role counts, stable-ID availability, duplicate
 window count, boundary flags, component/conflict/cycle/gap state, aggregate
 reconciliation/DOM category counts, final-sequence counts and invariant
-categories, stop reason, elapsed time, categorical scroll restoration, and
-configured limits.
+categories, stop reason, elapsed time, categorical scroll restoration, a fixed
+content-free restoration warning when needed, and configured limits.
 
 The category counts distinguish:
 
@@ -388,14 +420,24 @@ from diagnostics.
 
 ## Scroll restoration
 
-Restoration is evaluated against the meaningful reading position. When a stable
-visible message anchor is available, returning to that same message within 32
-pixels of its prior relative offset succeeds. If no anchor geometry is
-available, a 32-pixel scroll-position tolerance is used. A changed visible
-message, changed top/bottom boundary state, larger relative offset, larger pixel
-drift, or restoration error fails. A genuine restoration failure continues to
-downgrade an otherwise completed collection to `partial`; this spike does not
-separate UX restoration from coverage truth.
+Restoration is evaluated independently from capture completeness:
+
+* If collection starts at the bottom, restoration targets the current bottom.
+  This succeeds within the boundary tolerance even when a newly added turn
+  changes the visible stable-message anchor.
+* If collection starts in the middle and a stable visible-message anchor is
+  available, the collector first restores the original pixel position to
+  render the virtualized neighborhood, then relocates that same stable message
+  and corrects its container-relative offset within 32 pixels.
+* If the stable anchor cannot be found, the original pixel scroll position is
+  the fallback and is evaluated with the same 32-pixel tolerance.
+* A top-origin collection restores the top boundary.
+
+A failed attempt remains explicit as `scrollRestored: false`, a categorical
+`scrollRestorationStatus`, and a fixed non-fatal preview/diagnostic warning. It
+does not change `completed`, the capture completeness basis, `reachable`, or the
+normal save action when every capture requirement passed. `partial` remains
+reserved for failures that can affect captured content.
 
 ## Stop conditions and limitations
 
@@ -415,34 +457,40 @@ any time.
 ## Manual authenticated-browser procedure
 
 Reload the unpacked extension from this branch and use the same non-sensitive
-authenticated conversation that produced the 36-message failure, with unique
-known phrases near the beginning, middle, and end.
+authenticated conversation, now containing 38 messages, with unique known
+phrases near the beginning, middle, and end.
 
 1. Record the loaded-message count and current scroll position.
 2. Run **Collect reachable conversation (Experimental)**.
 3. Require stable IDs, top and bottom reached, one connected component, zero
    reconciliation conflicts, zero unresolved visible-root conflicts, zero fatal
    DOM conflicts, stop reason `completed`, and completeness `reachable`.
-4. Require exactly 36 final messages: 18 user, 18 assistant, zero other.
+4. Require exactly 38 final messages: 19 user, 19 assistant, zero other.
 5. In diagnostics, require unique reconciled ID count, final array count,
    declared count, serializer message count, wrapper event count, and body event
-   count all equal 36; finalized and serializer role counts 18/18/0; duplicate,
+   count all equal 38; finalized and serializer role counts 19/19/0; duplicate,
    omitted, and outside-index counts zero; ordinal mismatch count zero;
    preview/save equality true; duplicate final-ID count zero; and every
    invariant-failure category zero.
-6. Inspect the untruncated preview. Require strict User ordinals 1–18 and
-   Assistant ordinals 1–18 with no repeats or gaps.
-7. Require the ending exactly User 15, Assistant 15, User 16, Assistant 16, User
-   17, Assistant 17, User 18, Assistant 18. The copied `## Assistant 15` heading
+6. Inspect the untruncated preview. Require strict User ordinals 1–19 and
+   Assistant ordinals 1–19 with no repeats or gaps.
+7. Require the generated wrapper sequence to continue through User 19 and
+   Assistant 19 without repeats or gaps. The copied `## Assistant 15` heading
    must remain literal content inside User 16 and must not create another
    assistant record or a false DOM conflict.
 8. Require the beginning, middle, and end canaries once and in order. Check
    headings, lists, quotes, inline code, fenced code, and visible attachment
    metadata.
-9. Save explicitly, show the stored source through the CLI, and byte-compare the
-   untruncated preview text with the persisted raw transcript.
-10. Verify the original scroll position restores successfully.
-11. Record all aggregate DOM ownership/root categories, especially actual owner
+9. Require `completed`, `reachable`, the unchanged
+   `stable-id-connected-boundaries` basis, and the normal **Save collected
+   snapshot** action.
+10. Verify scroll restoration independently. A bottom-origin run succeeds when
+    it returns to the current bottom even if the visible message changed. Any
+    genuine failure must remain visible as a non-fatal warning without changing
+    step 9.
+11. Save explicitly, show the stored source through the CLI, and byte-compare
+    the untruncated preview text with the persisted raw transcript.
+12. Record all aggregate DOM ownership/root categories, especially actual owner
     count, stable identity count, duplicate owner candidates, distinct DOM
     owners sharing an ID, ancestor shells, nested semantic subtrees, inactive/
     hidden roots, selected roots, `multiple-visible-content-roots-observed`,
@@ -450,50 +498,51 @@ known phrases near the beginning, middle, and end.
     `lower-priority-content-roots-ignored`, and
     `unresolved-visible-content-root-conflicts`. Resolved selections may be
     nonzero; the unresolved and fixed fatal category counts must all be zero.
-12. Search diagnostics for phrases, IDs, title, URL, tokens, paths, selectors,
+13. Search diagnostics for phrases, IDs, title, URL, tokens, paths, selectors,
     and other content canaries; none may appear.
-13. Start again, cancel, and verify no pending or stored source is created.
-14. Repeat the unchanged save and verify idempotent reuse.
-15. Add exactly one user/assistant turn, repeat, and require 38 messages (19
-    user and 19 assistant), a new immutable snapshot with the same external
-    conversation ID, and the prior 36-message capture and blob unchanged.
+14. Verify the prior 36-message capture, blob, metadata, and fingerprints remain
+    unchanged. The existing 38-message blob must also remain immutable. Because
+    corrected reachable coverage differs from the historical partial capture
+    metadata while transcript bytes are unchanged, a new capture record may
+    legitimately reference the existing 38-message blob; metadata is never
+    merged into either record.
 
-The corrected 36-message run and steps 13–15 now establish cancellation,
-unchanged retry idempotency, and immutable expanded snapshots. The expanded
-38-message run failed step 10 because restoration returned to a different
-visible message. Repeat the procedure with particular attention to the initial
-anchor, restored anchor, and boundary state; content-free evidence must show
-successful restoration before `Proceed`.
+The corrected 36-message run and the prior operational tests already establish
+cancellation, unchanged retry idempotency, and immutable expanded snapshots.
+The authenticated 38-message rerun established successful current-bottom
+restoration while all capture and persistence gates remained passed.
 
 ## Success and failure criteria
 
 Proceed only if a real long-conversation test demonstrates stable IDs across
 virtualized windows, deterministic connected ordering, beginning/middle/end
-coverage, faithful formatting, restoration/cancellation, immutable retry
-behavior, and content-free diagnostics.
+coverage, faithful formatting, independently reported restoration,
+cancellation, immutable retry behavior, and content-free diagnostics. A
+restoration failure is acceptable only when it is visible, non-fatal, and does
+not change otherwise valid capture or persistence results.
 
 Revise if stable IDs exist but DOM behavior causes unresolved mutation,
 detachment, ordering, or privacy problems. Stop this strategy if stable identity
 or overlapping windows are not exposed reliably enough to distinguish gaps and
 duplicates.
 
-Current recommendation: **Revise.** The corrected 36-message run was
+Current recommendation: **Proceed.** The corrected 36-message run was
 `completed` and `reachable`; cancellation saved nothing; an unchanged retry
 reused the existing capture and blob; and one additional turn created a new
 immutable 38-message snapshot without altering the previous capture. Root
-accounting also behaved correctly: resolved lower-priority choices remained
-nonfatal and all genuine conflict categories were zero. However, the expanded
-run returned to a different visible message and stopped with
-`scroll-restore-failed`. `Proceed` still requires a comparable expanded run to
-restore successfully while retaining the same extraction, serializer,
-idempotency, immutability, and privacy results.
+accounting behaved correctly: resolved lower-priority choices remained
+nonfatal and all genuine conflict categories were zero. The final authenticated
+38-message retest remained `completed` and `reachable`, restored the current
+bottom successfully, exposed the normal save action, reused the existing
+content blob, created one distinct reachable capture record, and left both
+earlier captures unchanged.
 
 ## Alternatives
 
 | Strategy | Assessment |
 | --- | --- |
 | Currently loaded DOM capture | Implemented and truthful; insufficient for long virtualized conversations |
-| Explicit scrolling and window reconciliation | Extraction, reconciliation, serializer bookkeeping, and resolved-root accounting passed live; scroll restoration remains unreliable after expansion |
+| Explicit scrolling and window reconciliation | Extraction, reconciliation, serializer bookkeeping, resolved-root accounting, and current-bottom restoration passed the final authenticated 38-message run |
 | Repeated immutable snapshot reconciliation | Live cancellation, unchanged retry, and expanded immutable snapshots passed; this still cannot prove omitted middle turns were ever observed |
 | User-provided ChatGPT export/import | Strong fallback when an authorized export contains the needed active branch; requires import-format work |
 | User-provided shared or copied transcript | Practical fallback with user-visible scope; fidelity depends on supplied material |

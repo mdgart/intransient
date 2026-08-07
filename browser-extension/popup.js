@@ -45,6 +45,9 @@ const view = {
           state.collectionSummary.connected ? "One connected sequence" : "Sequence not connected",
           `Completeness: ${state.collectionSummary.completenessStatus}`,
           `Stopped: ${state.collectionSummary.stopReason}`,
+          state.collectionSummary.scrollRestored
+            ? `Reading position restored: ${state.collectionSummary.scrollRestorationStatus}`
+            : `Warning: ${state.collectionSummary.scrollRestorationWarning}`,
         ].join("\n")
       : "";
     elements.transcriptPreview.hidden = !state.transcriptPreview;

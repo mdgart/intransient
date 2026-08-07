@@ -280,6 +280,10 @@
       elapsedMs: result.elapsedMs,
       scrollRestored: result.scrollRestored,
       scrollRestorationStatus: result.scrollRestorationStatus,
+      scrollRestorationWarning: restorationWarning(
+        result.scrollRestored,
+        result.scrollRestorationStatus,
+      ),
       limits: { ...limits },
     };
   }
@@ -296,7 +300,13 @@
   }
 
   function restorationStatus(before, after, tolerance) {
-    if (before.atTop !== after.atTop || before.atBottom !== after.atBottom) {
+    if (before.atBottom) {
+      return after.atBottom ? "current-bottom" : "not-at-current-bottom";
+    }
+    if (before.atTop) {
+      return after.atTop ? "top-boundary" : "different-boundary";
+    }
+    if (after.atTop || after.atBottom) {
       return "different-boundary";
     }
     if (before.anchorKey && after.anchorKey) {
@@ -309,9 +319,18 @@
   }
 
   function restorationSucceeded(status) {
-    return new Set(["same-visible-message", "exact-scroll-position", "pixel-tolerance"]).has(
-      status,
-    );
+    return new Set([
+      "current-bottom",
+      "top-boundary",
+      "same-visible-message",
+      "exact-scroll-position",
+      "pixel-tolerance",
+    ]).has(status);
+  }
+
+  function restorationWarning(restored, status) {
+    if (restored) return null;
+    return `Reading position was not restored (${status}); this is a non-fatal operational warning separate from capture completeness.`;
   }
 
   function boundedTranscriptPreview(transcript, limitBytes) {
@@ -441,7 +460,11 @@
       stopReason = "collector-error";
     } finally {
       try {
-        environment.restore(originalPosition);
+        await environment.restore(
+          originalPosition,
+          originalRestorationState,
+          limits.restorationSettleMs,
+        );
         if (limits.restorationSettleMs > 0) await environment.wait(limits.restorationSettleMs);
         scrollRestorationStatus = restorationStatus(
           originalRestorationState,
@@ -454,7 +477,6 @@
         scrollRestorationStatus = "restoration-error";
       }
     }
-    if (!scrollRestored && stopReason === "completed") stopReason = "scroll-restore-failed";
     const reconciled = reconciliation.reconcileWindows(windows);
     const domStructureConflicts = classifyDomStructureCategories(
       domStructureCategoryCounts,
@@ -488,6 +510,39 @@
   function browserEnvironment(documentValue, adapter, state) {
     const container = adapter.findScrollContainer(documentValue);
     if (!container) return null;
+    function clampScrollTop(value) {
+      const maximum = Math.max(
+        0,
+        Number(container.scrollHeight || 0) - Number(container.clientHeight || 0),
+      );
+      return Math.max(0, Math.min(maximum, Number(value || 0)));
+    }
+    function stableAnchor(anchorKey) {
+      if (!anchorKey) return null;
+      const containerRect = container.getBoundingClientRect?.();
+      const containerTop = Number(containerRect?.top || 0);
+      const containerBottom = Number(
+        containerRect?.bottom || containerTop + Number(container.clientHeight || 0),
+      );
+      return (
+        Array.from(documentValue.querySelectorAll("[data-message-author-role]"))
+          .map((message) => ({
+            message,
+            anchorKey: adapter.stableMessageId(message),
+            rect: message.getBoundingClientRect?.(),
+          }))
+          .filter((candidate) => candidate.anchorKey === anchorKey && candidate.rect)
+          .filter(
+            (candidate) =>
+              candidate.rect.bottom > containerTop && candidate.rect.top < containerBottom,
+          )
+          .sort(
+            (left, right) =>
+              Math.abs(left.rect.top - containerTop) -
+              Math.abs(right.rect.top - containerTop),
+          )[0]?.message || null
+      );
+    }
     function restorationStateValue() {
       const scrollTop = Number(container.scrollTop || 0);
       const atTop = scrollTop <= 1;
@@ -521,8 +576,31 @@
       now: () => Date.now(),
       position: () => Number(container.scrollTop || 0),
       restorationState: restorationStateValue,
-      restore: (position) => {
-        container.scrollTop = position;
+      restore: async (position, originalState = {}, settleMs = 0) => {
+        if (originalState.atBottom) {
+          container.scrollTop = clampScrollTop(container.scrollHeight);
+          return;
+        }
+        if (originalState.atTop) {
+          container.scrollTop = 0;
+          return;
+        }
+
+        // The original pixel position is both the virtualization bootstrap and
+        // the fallback when the stable anchor is no longer rendered.
+        container.scrollTop = clampScrollTop(position);
+        if (!originalState.anchorKey) return;
+        if (settleMs > 0) await new Promise((resolve) => setTimeout(resolve, settleMs));
+
+        const anchor = stableAnchor(originalState.anchorKey);
+        const rect = anchor?.getBoundingClientRect?.();
+        if (!rect) return;
+        const containerTop = Number(container.getBoundingClientRect?.().top || 0);
+        const currentOffset = Number(rect.top || 0) - containerTop;
+        const desiredOffset = Number(originalState.anchorOffset || 0);
+        container.scrollTop = clampScrollTop(
+          Number(container.scrollTop || 0) + currentOffset - desiredOffset,
+        );
       },
       scroll: (direction) => {
         const step = Math.max(100, Number(container.clientHeight || 500) * 0.8);
@@ -550,6 +628,12 @@
         gaps: result.reconciliation.gapStatus,
         completenessStatus: result.coverage.completenessStatus,
         stopReason: result.stopReason,
+        scrollRestored: result.scrollRestored,
+        scrollRestorationStatus: result.scrollRestorationStatus,
+        scrollRestorationWarning: restorationWarning(
+          result.scrollRestored,
+          result.scrollRestorationStatus,
+        ),
         payloadWithinLimit: transcriptBytes < result.limits.payloadLimitBytes,
       },
       diagnostic: details,
@@ -669,12 +753,14 @@
     classifyDomStructureCategories,
     collectReachable,
     boundedTranscriptPreview,
+    browserEnvironment,
     diagnostic,
     discardPending,
     emptySequenceDiagnostics,
     peekPending,
     publicResult,
     restorationStatus,
+    restorationWarning,
     start,
   };
 });
