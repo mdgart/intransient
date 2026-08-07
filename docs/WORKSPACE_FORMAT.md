@@ -15,6 +15,7 @@ knowledge/
   decision/
   spec/
   artifact/
+lenses/
 .cache/
   index.sqlite
   provider-responses/
@@ -159,12 +160,43 @@ Artifact nodes replace `artifact: null` with `durable_locator` and
 `description`. Non-artifact nodes cannot retain artifact details. Numeric
 confidence is not part of the format.
 
+## Knowledge Lenses
+
+The Active Memory Navigation spike adds canonical, human-readable lens records
+at `lenses/<lens-id>.yaml`:
+
+```yaml
+format_version: 1
+id: lens-project-release
+type: knowledge-lens
+title: Project release strategy
+description: Governed release constraints for the project.
+created_at: 2026-08-07T12:00:00+00:00
+created_by: human
+pinned_knowledge_ids:
+  - spec-pilot-rollout
+  - spec-rollback-window
+source_ids:
+  - discussion-release-planning
+```
+
+Lens IDs are stable and workspace-local. Creation is explicit and refuses to
+overwrite an existing lens. Every pin must resolve to a canonical confirmed
+knowledge node, and every optional source reference must resolve to a canonical
+source. Pending and rejected proposals are not valid lens members. A malformed
+or dangling lens aborts index rebuild instead of silently disappearing.
+
+The SQLite index derives lens summaries and membership tables from these YAML
+files. Deleting and rebuilding the index does not rewrite a lens or change its
+observable membership.
+
 ## Derived SQLite index
 
 `.cache/index.sqlite` contains sources and their capture provenance, confirmed
-nodes, relationships, artifacts, canonical relative paths, and content hashes.
+nodes, relationships, artifacts, lens membership, derived search text,
+canonical relative paths, and content hashes.
 It is never authoritative. `intransient index rebuild` validates every
-canonical discussion and knowledge file, builds a temporary database, and
-atomically replaces the old index. Older MVP indexes missing capture columns
-are detected and rebuilt automatically. A malformed canonical file aborts the
-rebuild with its path and an actionable error.
+canonical discussion, knowledge, and lens file, builds a temporary database,
+and atomically replaces the old index. Older MVP indexes missing capture or
+navigation tables are detected and rebuilt automatically. A malformed
+canonical file aborts the rebuild with its path and an actionable error.

@@ -123,6 +123,7 @@ def test_workspace_initialization_is_idempotent(tmp_path: Path) -> None:
             "proposals",
             "reviews",
             "knowledge/artifact",
+            "lenses",
             ".cache",
         )
     )
