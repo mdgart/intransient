@@ -156,7 +156,10 @@ portable-binding or conformance experiments.
 ## AI access boundary
 
 AI clients should eventually reach Intransient through a provider-neutral API,
-with MCP as an important integration surface where supported.
+with MCP as one possible later integration surface where supported. The Active
+Memory Navigation spike now implements the bounded local read-side service and
+CLI needed to validate the abstraction; it does not implement an MCP, HTTP, or
+hosted protocol.
 
 The conceptual operations are:
 
@@ -169,8 +172,11 @@ The conceptual operations are:
 | propose_knowledge | Submit reviewable nodes and relationships |
 | register_artifact | Add a resource locator, description, and provenance |
 
-These names describe product capabilities, not a frozen protocol. The
-distillation spike must not spend time implementing this API.
+These names describe product capabilities, not a frozen protocol. The spike's
+implemented operations are `search_sources`, `get_source`, `search_knowledge`,
+`get_knowledge`, `list_lenses`, `read_lens`, and `follow_provenance`. They are
+provider-neutral local interfaces and may be adapted behind a future protocol
+without changing canonical storage.
 
 ## Ingestion pipeline
 

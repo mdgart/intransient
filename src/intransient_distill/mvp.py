@@ -165,6 +165,7 @@ def initialize(path: Path, name: str, clock: Clock = utc_now) -> dict[str, Any]:
         "knowledge/decision",
         "knowledge/spec",
         "knowledge/artifact",
+        "lenses",
         ".cache/provider-responses",
     ):
         (root / relative).mkdir(parents=True, exist_ok=True)
@@ -186,6 +187,10 @@ def _discussion_files(root: Path) -> list[Path]:
 
 def _knowledge_files(root: Path) -> list[Path]:
     return sorted((root / "knowledge").glob("*/*.md"))
+
+
+def _lens_files(root: Path) -> list[Path]:
+    return sorted((root / "lenses").glob("*.yaml"))
 
 
 def _source_by_id(root: Path, source_id: str) -> tuple[Path, dict[str, Any], str]:
@@ -466,6 +471,118 @@ def _knowledge_by_id(root: Path, node_id: str) -> Path | None:
     return matches[0] if matches else None
 
 
+def _lens_by_id(root: Path, lens_id: str) -> Path | None:
+    lens_id = _slug(lens_id, "lens ID")
+    path = root / "lenses" / f"{lens_id}.yaml"
+    return path if path.is_file() else None
+
+
+def _validate_lens_record(path: Path, value: dict[str, Any]) -> dict[str, Any]:
+    required = {
+        "format_version",
+        "id",
+        "type",
+        "title",
+        "description",
+        "created_at",
+        "created_by",
+        "pinned_knowledge_ids",
+        "source_ids",
+    }
+    if set(value) != required:
+        raise WorkspaceError(
+            f"malformed canonical file {path}: lens fields must be exactly {sorted(required)}"
+        )
+    if value["format_version"] != FORMAT_VERSION or value["type"] != "knowledge-lens":
+        raise WorkspaceError(f"malformed canonical file {path}: unsupported lens format")
+    lens_id = _slug(str(value["id"]), "lens ID")
+    if path.stem != lens_id:
+        raise WorkspaceError(f"malformed canonical file {path}: lens ID does not match filename")
+    for field in ("title", "description"):
+        if not isinstance(value[field], str) or not value[field].strip():
+            raise WorkspaceError(f"malformed canonical file {path}: {field} is required")
+    if value["created_by"] != "human":
+        raise WorkspaceError(f"malformed canonical file {path}: created_by must be human")
+    try:
+        datetime.fromisoformat(str(value["created_at"]).replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise WorkspaceError(
+            f"malformed canonical file {path}: created_at must be an ISO 8601 timestamp"
+        ) from exc
+    for field, label in (
+        ("pinned_knowledge_ids", "knowledge ID"),
+        ("source_ids", "source ID"),
+    ):
+        items = value[field]
+        if not isinstance(items, list) or not all(isinstance(item, str) for item in items):
+            raise WorkspaceError(f"malformed canonical file {path}: {field} must be a list")
+        if len(items) != len(set(items)):
+            raise WorkspaceError(f"malformed canonical file {path}: {field} contains duplicates")
+        for item in items:
+            _slug(item, label)
+    return value
+
+
+def create_lens(
+    root: Path,
+    lens_id: str,
+    title: str,
+    description: str,
+    pinned_knowledge_ids: list[str],
+    source_ids: list[str] | None = None,
+    clock: Clock = utc_now,
+) -> dict[str, Any]:
+    """Create one explicit, human-governed lens without overwriting an existing lens."""
+    lens_id = _slug(lens_id, "lens ID")
+    if not title.strip() or not description.strip():
+        raise WorkspaceError("lens title and description are required")
+    if not pinned_knowledge_ids:
+        raise WorkspaceError("a lens must pin at least one confirmed knowledge ID")
+    sources = source_ids or []
+    for node_id in pinned_knowledge_ids:
+        if _knowledge_by_id(root, node_id) is None:
+            raise WorkspaceError(f"lens can pin confirmed knowledge only: {node_id}")
+    for source_id in sources:
+        _source_by_id(root, source_id)
+    path = root / "lenses" / f"{lens_id}.yaml"
+    if path.exists():
+        raise WorkspaceError(f"lens already exists: {lens_id}")
+    record = {
+        "format_version": FORMAT_VERSION,
+        "id": lens_id,
+        "type": "knowledge-lens",
+        "title": title.strip(),
+        "description": description.strip(),
+        "created_at": _timestamp(clock),
+        "created_by": "human",
+        "pinned_knowledge_ids": list(pinned_knowledge_ids),
+        "source_ids": list(sources),
+    }
+    _validate_lens_record(path, record)
+    _atomic_text(path, _yaml_text(record))
+    try:
+        rebuild_index(root)
+    except Exception as exc:
+        raise WorkspaceError(
+            f"lens was saved, but index refresh failed; run 'intransient index rebuild': {exc}"
+        ) from exc
+    return record
+
+
+def list_lens_records(root: Path) -> list[dict[str, Any]]:
+    records: list[dict[str, Any]] = []
+    for path in _lens_files(root):
+        records.append(_validate_lens_record(path, _load_yaml(path)))
+    return records
+
+
+def show_lens(root: Path, lens_id: str) -> dict[str, Any]:
+    path = _lens_by_id(root, lens_id)
+    if path is None:
+        raise WorkspaceError(f"unknown lens: {lens_id}")
+    return _validate_lens_record(path, _load_yaml(path))
+
+
 def review_reject(
     root: Path, run_id: str, provisional_id: str, reason: str, clock: Clock = utc_now
 ) -> dict[str, Any]:
@@ -647,7 +764,7 @@ def rebuild_index(root: Path) -> Path:
         connection = sqlite3.connect(temporary_path)
         connection.executescript(
             """
-            PRAGMA user_version = 3;
+            PRAGMA user_version = 4;
             CREATE TABLE content_blobs(
               content_hash TEXT PRIMARY KEY,
               raw_locator TEXT NOT NULL
@@ -680,16 +797,39 @@ def rebuild_index(root: Path) -> Path:
               message_count INTEGER,
               message_role_counts TEXT
             );
+            CREATE TABLE source_search(
+              source_id TEXT PRIMARY KEY,
+              content TEXT NOT NULL
+            );
             CREATE TABLE nodes(
               id TEXT PRIMARY KEY, type TEXT, statement TEXT, path TEXT, content_hash TEXT
             );
             CREATE TABLE relationships(source TEXT, type TEXT, target TEXT,
               PRIMARY KEY(source, type, target));
             CREATE TABLE artifacts(node_id TEXT PRIMARY KEY, locator TEXT, description TEXT);
+            CREATE TABLE lenses(
+              id TEXT PRIMARY KEY,
+              title TEXT NOT NULL,
+              description TEXT NOT NULL,
+              path TEXT NOT NULL,
+              content_hash TEXT NOT NULL
+            );
+            CREATE TABLE lens_knowledge(
+              lens_id TEXT NOT NULL,
+              node_id TEXT NOT NULL,
+              ordinal INTEGER NOT NULL,
+              PRIMARY KEY(lens_id, node_id)
+            );
+            CREATE TABLE lens_sources(
+              lens_id TEXT NOT NULL,
+              source_id TEXT NOT NULL,
+              ordinal INTEGER NOT NULL,
+              PRIMARY KEY(lens_id, source_id)
+            );
             """
         )
         for path in _discussion_files(root):
-            metadata, _ = _parse_markdown(path)
+            metadata, body = _parse_markdown(path)
             try:
                 envelope = CaptureEnvelope.from_dict(metadata)
             except CaptureEnvelopeError as exc:
@@ -742,6 +882,10 @@ def rebuild_index(root: Path) -> Path:
                     if envelope.message_role_counts is not None
                     else None,
                 ),
+            )
+            connection.execute(
+                "INSERT INTO source_search VALUES (?, ?)",
+                (envelope.id, body),
             )
         for path in _knowledge_files(root):
             metadata, _ = _parse_markdown(path)
@@ -807,6 +951,38 @@ def rebuild_index(root: Path) -> Path:
                 raise WorkspaceError(
                     f"malformed canonical relationship: unknown type {relationship_type}"
                 )
+        for path in _lens_files(root):
+            lens = _validate_lens_record(path, _load_yaml(path))
+            connection.execute(
+                "INSERT INTO lenses VALUES (?, ?, ?, ?, ?)",
+                (
+                    lens["id"],
+                    lens["title"],
+                    lens["description"],
+                    str(path.relative_to(root)),
+                    _sha(path.read_bytes()),
+                ),
+            )
+            for ordinal, node_id in enumerate(lens["pinned_knowledge_ids"]):
+                if node_id not in known_nodes:
+                    raise WorkspaceError(
+                        f"malformed canonical lens: {lens['id']} pins missing confirmed "
+                        f"knowledge {node_id}"
+                    )
+                connection.execute(
+                    "INSERT INTO lens_knowledge VALUES (?, ?, ?)",
+                    (lens["id"], node_id, ordinal),
+                )
+            for ordinal, source_id in enumerate(lens["source_ids"]):
+                if source_id not in known_sources:
+                    raise WorkspaceError(
+                        f"malformed canonical lens: {lens['id']} references missing source "
+                        f"{source_id}"
+                    )
+                connection.execute(
+                    "INSERT INTO lens_sources VALUES (?, ?, ?)",
+                    (lens["id"], source_id, ordinal),
+                )
         connection.commit()
         connection.close()
         connection = None
@@ -851,7 +1027,14 @@ def _connect(root: Path) -> sqlite3.Connection:
     else:
         columns = set()
         tables = set()
-    if not required_source_columns.issubset(columns) or "content_blobs" not in tables:
+    required_tables = {
+        "content_blobs",
+        "source_search",
+        "lenses",
+        "lens_knowledge",
+        "lens_sources",
+    }
+    if not required_source_columns.issubset(columns) or not required_tables.issubset(tables):
         rebuild_index(root)
     connection = sqlite3.connect(index)
     connection.row_factory = sqlite3.Row

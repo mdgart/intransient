@@ -26,6 +26,19 @@ entry path without changing the knowledge lifecycle:
 Chromium popup → loopback receiver → CaptureRequest → WorkspaceCaptureService
 ```
 
+The Active Memory Navigation spike adds a read-only agent path over the same
+trusted records:
+
+```text
+canonical sources + confirmed knowledge + explicit lenses
+→ rebuildable SQLite search
+→ bounded provider-neutral navigation tools
+→ deterministic multi-step controller
+→ evidence-backed answer and audit trace
+```
+
+This navigation path cannot confirm proposals or mutate confirmed knowledge.
+
 ## Components
 
 - `intransient` is the product CLI and human-review interface.
@@ -37,6 +50,8 @@ Chromium popup → loopback receiver → CaptureRequest → WorkspaceCaptureServ
 - `reviews/` contains immutable human review actions.
 - `knowledge/` contains confirmed Markdown nodes grouped by the four frozen
   node types.
+- `lenses/` contains explicit, human-created Knowledge Lens YAML records that
+  pin confirmed knowledge and may reference canonical sources.
 - `.cache/index.sqlite` and `.cache/provider-responses/` are derived or debug
   data and may be deleted.
 - `intransient-distill` remains available as the evaluation harness.
@@ -44,6 +59,10 @@ Chromium popup → loopback receiver → CaptureRequest → WorkspaceCaptureServ
   adapter into `WorkspaceCaptureService`.
 - `browser-extension/` is a no-build Manifest V3 technical preview with one
   ChatGPT adapter. It creates source captures only.
+- `MemoryNavigationService` exposes bounded source, confirmed-knowledge, lens,
+  and provenance operations behind a provider-neutral internal boundary.
+- `NavigationController` is a deterministic five-step experimental planner;
+  `PassiveSearchBaseline` is its one-search comparison control.
 
 Live proposal generation reuses `distillation-v2`, schema v1, canonical
 document locators, the existing provider protocol, and fail-closed validation.
@@ -94,6 +113,11 @@ the trust boundary.
 - Browser capture is developer-installed and explicitly activated. Loaded-
   message capture remains available; reachable active-branch collection is
   experimental and not provider-complete.
+- Knowledge Lenses support explicit pins only. Dynamic rules, autonomous lens
+  evolution, permissions, and skill bindings are not implemented.
+- Navigation uses ranked substring/token matching, not embeddings or a learned
+  policy. The controller is an experimental validation aid, not a production
+  agent runtime.
 - There is no provenance-amendment or mutable metadata-merge operation.
 - Stable confirmed IDs are human-controlled but workspace-local.
 - The CLI does not merge proposals automatically or infer missing supersession

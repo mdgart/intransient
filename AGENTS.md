@@ -70,55 +70,54 @@ The following foundations have been implemented:
 * Immutable content blobs separated from capture records.
 * A shared `CaptureRequest` and `CaptureSink` connector boundary.
 * The explicit ChatGPT browser-capture preview.
+* An explicit, human-governed Knowledge Lens v1 format.
+* Bounded provider-neutral memory navigation tools.
+* A deterministic active-navigation controller and passive-search comparison
+  harness.
 
 Do not describe planned features as implemented.
 
 ## Current milestone
 
-The current milestone is the ChatGPT conversation-completeness spike:
+The current milestone is the Active Memory Navigation spike:
 
 ```text
-long or virtualized ChatGPT conversation
-→ explicit user collection action
-→ rendered DOM windows
-→ stable-ID reconciliation when available
-→ truthful coverage result and preview
-→ explicit save through the existing capture boundary
+immutable sources
+→ confirmed knowledge
+→ explicit Knowledge Lenses
+→ bounded navigation tools
+→ evidence-backed answer and audit trace
 ```
 
 This milestone may implement:
 
-* Explicit scrolling through the active ChatGPT conversation page.
-* Stable message-ID detection from rendered semantic DOM.
-* Deterministic reconciliation of overlapping rendered windows.
-* Gap, conflict, mutation, limit, and uncertain-completeness detection.
-* Privacy-preserving collection diagnostics.
-* Minimal provider-neutral capture-coverage metadata.
-* Synthetic browser collection and reconciliation tests.
+* A minimal canonical Knowledge Lens with explicit confirmed-knowledge pins and
+  optional source references.
+* Provider-neutral source, confirmed-knowledge, lens, and provenance tools.
+* Bounded derived-index search suitable for agent use.
+* A deterministic or injectable multi-step navigation controller.
+* Audit-friendly tool traces containing actions and stable IDs, not hidden
+  reasoning.
+* A sanitized passive-search versus active-navigation evaluation harness.
 
 This milestone must not implement:
 
-* Automatic or background capture.
-* Screen recording or general computer surveillance.
-* Provider APIs or hidden internal provider endpoints.
-* Provider cookies, credentials, or private application state.
-* Claude, Gemini, NotebookLM, Cursor, Codex, Claude Code, or other adapters.
-* MCP.
+* Reinforcement learning, model fine-tuning, or NapMem reproduction training.
+* Automatic knowledge confirmation.
+* Autonomous lens mutation or dynamic inclusion rules.
+* Provider-specific skill or agent bindings.
+* A broad MCP server.
 * Hosted synchronization.
-* Hosted accounts.
-* A web review interface.
-* Knowledge Lens execution.
-* Skill bindings.
-* Semantic search or embeddings.
-* A graph database.
-* Browser-store publication.
-* A desktop companion installer.
-* Autonomous confirmation of proposed knowledge.
+* Multi-user permissions.
+* Production vector or graph infrastructure.
+* Graph visualization or a new review UI.
+* Browser-capture redesign without a concrete regression.
 
-A local review UI remains deferred until reliable, truthful active-branch
-collection from long or virtualized ChatGPT conversations has been evaluated.
 The existing immutable source, capture, proposal, human-review, and confirmed-
-knowledge boundaries remain unchanged during this spike.
+knowledge boundaries remain unchanged. SQLite search remains derived and
+rebuildable. This spike tests whether structured multi-step navigation adds
+grounding value over one passive confirmed-knowledge search; it does not claim
+to implement the NapMem system or a learned policy.
 
 A future task may explicitly advance the current milestone. When that happens,
 update this section and the relevant product documentation as part of the
@@ -326,8 +325,9 @@ Product rules:
 The initial motivating example is a `mauro-interview` skill connected to a
 living interview-preparation Knowledge Lens.
 
-Knowledge Lens execution is planned but is not part of the current browser
-capture milestone.
+The Active Memory Navigation spike implements the minimum explicit-pinning lens
+runtime. Dynamic inclusion, automatic evolution, permissions, and skill
+bindings remain planned.
 
 ## Capture truthfulness
 

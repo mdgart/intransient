@@ -4,9 +4,9 @@ Intransient is an AI-native project memory: a durable, human-readable network of
 discussions, decisions, specifications, and artifacts that an AI explores before
 working and updates after working.
 
-The distillation spike has passed with caveats. The current baseline is
-`distillation-v2` with schema v1. The next phase is to build the first
-end-to-end, human-reviewed Intransient workflow.
+The distillation spike passed with caveats, the first human-reviewed local
+workflow is implemented, and authenticated ChatGPT active-branch capture has
+passed its completeness spike. The current phase is Active Memory Navigation.
 
 ## Current scope
 
@@ -15,6 +15,8 @@ end-to-end, human-reviewed Intransient workflow.
 - Support four initial node types: discussion, decision, spec, and artifact.
 - Support confirmed knowledge, rejection, and supersession.
 - Evaluate extraction quality on pre-labeled real conversations.
+- Navigate immutable sources, confirmed knowledge, and explicit Knowledge
+  Lenses through bounded provider-neutral tools.
 
 ## Explicitly out of scope
 
@@ -38,7 +40,9 @@ end-to-end, human-reviewed Intransient workflow.
 - [ChatGPT capture-completeness spike](docs/CHATGPT_CAPTURE_COMPLETENESS_SPIKE.md):
   experimental scrolling, reconciliation, coverage semantics, and live test
 - [Knowledge Lens](docs/KNOWLEDGE_LENS.md): canonical planned skill-context
-  concept and governance principles
+  concept, minimal explicit runtime, and governance principles
+- [Active Memory Navigation spike](docs/ACTIVE_MEMORY_NAVIGATION_SPIKE.md):
+  architecture, passive baseline, sanitized evaluation, results, and decision
 - [Seed corpus](eval/corpus/001-planning-exchange.md): initial smoke-test input
 - [Ground truth](eval/ground-truth/001-planning-exchange.yaml): labels written
   independently of a distiller output
@@ -49,8 +53,8 @@ Distillation spike: passed with caveats.
 
 Current baseline: `distillation-v2` with schema v1.
 
-Current phase: evaluate truthful active-branch collection from long or
-virtualized ChatGPT conversations.
+Current phase: evaluate Active Memory Navigation over sources, confirmed
+knowledge, and explicit Knowledge Lenses.
 
 The established product path is:
 
@@ -61,7 +65,8 @@ ingest source
 → human accept/reject/edit
 → persist confirmed Markdown knowledge
 → index relationships
-→ browse/query the graph
+→ navigate sources, confirmed knowledge, and lenses
+→ produce an evidence-backed answer and audit trace
 ```
 
 This workflow is now available through the local CLI. No authoritative database,
@@ -86,8 +91,9 @@ The first real browser-capture vertical slice is a developer-installed Chromium
 technical preview for explicit ChatGPT capture. It routes through the same
 CaptureRequest/CaptureSink path; it does not invoke a model or create knowledge
 automatically. See [Browser capture](docs/BROWSER_CAPTURE.md) for security,
-setup, limitations, and troubleshooting. The planned skill-integration concept
-is defined by the canonical [Knowledge Lens](docs/KNOWLEDGE_LENS.md) decision.
+setup, limitations, and troubleshooting. The minimal explicit-pinning runtime
+for the canonical [Knowledge Lens](docs/KNOWLEDGE_LENS.md) decision is now part
+of the Active Memory Navigation spike.
 
 The current spike adds an explicitly activated **Collect reachable conversation
 (Experimental)** workflow for long or virtualized ChatGPT conversations. It
@@ -124,6 +130,17 @@ unchanged. The spike recommendation is now **Proceed**. See the
 [authenticated-browser evidence](docs/CHATGPT_CAPTURE_COMPLETENESS_SPIKE.md#authenticated-browser-evidence);
 successful active-branch collection still does not prove provider-export
 completeness.
+
+The Active Memory Navigation spike adds canonical lens YAML, bounded source and
+confirmed-knowledge tools, exact retrieval, provenance following, a
+deterministic five-step controller, and a one-search passive baseline. Its six
+sanitized deterministic cases produced 6/6 answer-correct active results versus
+3/6 for the baseline, and 4/4 versus 0/4 provenance-correct results on applicable
+questions. Both pending and rejected knowledge stayed outside trusted context.
+This small synthetic result supports **Proceed** to broader dogfooding; it is not a general
+superiority claim and does not add reinforcement learning, embeddings, a model
+call, MCP, or provider-specific bindings. See the
+[spike report](docs/ACTIVE_MEMORY_NAVIGATION_SPIKE.md).
 
 Install the checkout and initialize a workspace:
 
@@ -238,6 +255,29 @@ intransient show NODE_ID --workspace ./my-project
 intransient related NODE_ID --workspace ./my-project
 ```
 
+Create an explicit lens and use the bounded navigation controller:
+
+```sh
+intransient lenses create lens-project-release \
+  --workspace ./my-project \
+  --title "Project release strategy" \
+  --description "Governed release constraints" \
+  --pin SPEC_ID \
+  --source DISCUSSION_ID
+intransient memory read-lens lens-project-release --workspace ./my-project
+intransient memory answer "What is the release strategy?" \
+  --workspace ./my-project --json
+```
+
+Run the offline passive-versus-active comparison:
+
+```sh
+intransient memory evaluate eval/navigation/corpus.yaml --json
+```
+
+The navigation evaluation uses only sanitized synthetic data and makes no
+provider/model call.
+
 Every read command also accepts `--json`. `--workspace` may be replaced by
 `INTRANSIENT_WORKSPACE`; the current directory is used only when it contains
 `workspace.yaml`.
@@ -260,7 +300,8 @@ intransient related DECISION_ID --workspace ./demo
 
 Imports are local files or standard input only. This milestone does not add a
 web or graph UI, hosted service, provider connector framework, MCP server,
-embeddings, authentication, background watcher, or multi-user database.
+embeddings, reinforcement learning, authentication, background watcher, or
+multi-user database.
 
 ## Distillation spike harness
 

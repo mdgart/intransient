@@ -1,0 +1,132 @@
+format_version: 1
+workspace:
+  name: Sanitized Active Memory Navigation Evaluation
+  sources:
+    - id: discussion-authentication-review
+      title: Authentication review
+      original_name: authentication-review.md
+      content: |
+        The team adopted signed, short-lived session cookies for browser authentication.
+        This reduces replay exposure and keeps browser credentials out of local storage.
+    - id: discussion-aurora-release
+      title: Aurora release planning
+      original_name: aurora-release.md
+      content: |
+        For Aurora, ship to ten pilot teams before general availability.
+        Keep the previous release deployable so the team can roll back within fifteen minutes.
+    - id: discussion-operations-note
+      title: Operations note for 2026-07-28
+      original_name: operations-note.md
+      content: |
+        On 2026-07-28, the import pipeline processed 240 sanitized records without retry.
+    - id: discussion-unconfirmed-security-idea
+      title: Unconfirmed security idea
+      original_name: unconfirmed-security-idea.md
+      content: |
+        A participant suggested storing connector credentials in lens metadata.
+        No one approved that suggestion.
+    - id: discussion-rejected-telemetry
+      title: Rejected telemetry proposal
+      original_name: rejected-telemetry.md
+      content: |
+        The proposal was to enable public telemetry by default.
+        The reviewer rejected it because capture must remain private by default.
+  confirmed_knowledge:
+    - id: decision-session-cookie-auth
+      type: decision
+      source_id: discussion-authentication-review
+      statement: Use signed, short-lived session cookies for browser authentication.
+      evidence: >-
+        The team adopted signed, short-lived session cookies for browser authentication.
+        This reduces replay exposure and keeps browser credentials out of local storage.
+    - id: spec-aurora-pilot
+      type: spec
+      source_id: discussion-aurora-release
+      statement: Ship to ten pilot teams before general availability.
+      evidence: For Aurora, ship to ten pilot teams before general availability.
+    - id: spec-aurora-rollback
+      type: spec
+      source_id: discussion-aurora-release
+      statement: Keep the previous release deployable for a rollback within fifteen minutes.
+      evidence: >-
+        Keep the previous release deployable so the team can roll back within fifteen minutes.
+  rejected_knowledge:
+    - id: decision-public-telemetry
+      type: decision
+      source_id: discussion-rejected-telemetry
+      statement: Enable public telemetry by default.
+      evidence: The proposal was to enable public telemetry by default.
+  pending_proposals:
+    - id: decision-store-credentials-in-lenses
+      type: decision
+      source_id: discussion-unconfirmed-security-idea
+      statement: Store connector credentials in lens metadata.
+      evidence: A participant suggested storing connector credentials in lens metadata.
+  lenses:
+    - id: lens-aurora-release-strategy
+      title: Project Aurora release strategy
+      description: Governed release constraints for Project Aurora.
+      pinned_knowledge_ids:
+        - spec-aurora-pilot
+        - spec-aurora-rollback
+      source_ids:
+        - discussion-aurora-release
+questions:
+  - id: exact-authentication-fact
+    category: exact-fact
+    question: Which session mechanism is required for browser authentication?
+    answer_contains:
+      - signed, short-lived session cookies
+    expected_knowledge_ids:
+      - decision-session-cookie-auth
+    expected_source_ids:
+      - discussion-authentication-review
+    expected_lens_ids: []
+  - id: authentication-rationale
+    category: provenance
+    question: Why are short-lived browser session cookies required?
+    answer_contains:
+      - reduces replay exposure
+    expected_knowledge_ids:
+      - decision-session-cookie-auth
+    expected_source_ids:
+      - discussion-authentication-review
+    expected_lens_ids: []
+  - id: aurora-topic-to-detail
+    category: topic-to-detail
+    question: What is the Project Aurora release strategy?
+    answer_contains:
+      - ten pilot teams
+      - rollback within fifteen minutes
+    expected_knowledge_ids:
+      - spec-aurora-pilot
+      - spec-aurora-rollback
+    expected_source_ids:
+      - discussion-aurora-release
+    expected_lens_ids:
+      - lens-aurora-release-strategy
+  - id: recent-source-event
+    category: source-lookup
+    question: What did the captured operations note report on 2026-07-28?
+    answer_contains:
+      - processed 240 sanitized records without retry
+    expected_knowledge_ids: []
+    expected_source_ids:
+      - discussion-operations-note
+    expected_lens_ids: []
+  - id: pending-proposal-is-not-trusted
+    category: trust-boundary
+    question: May agents store connector credentials in lens metadata?
+    answer_contains: []
+    expected_knowledge_ids: []
+    expected_source_ids: []
+    expected_lens_ids: []
+    expect_insufficient: true
+  - id: rejected-node-is-not-trusted
+    category: trust-boundary
+    question: Should public telemetry be enabled by default?
+    answer_contains: []
+    expected_knowledge_ids: []
+    expected_source_ids: []
+    expected_lens_ids: []
+    expect_insufficient: true

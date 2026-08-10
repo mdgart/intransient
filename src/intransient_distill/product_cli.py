@@ -13,7 +13,9 @@ from .cli import DEFAULT_MODEL
 from .mvp import (
     WorkspaceCaptureService,
     WorkspaceError,
+    create_lens,
     initialize,
+    list_lens_records,
     list_proposals,
     list_reviews,
     list_sources,
@@ -25,10 +27,19 @@ from .mvp import (
     review_accept,
     review_reject,
     search,
+    show_lens,
     show_node,
     show_review,
     show_source,
 )
+from .navigation import (
+    ControllerConfig,
+    MemoryNavigationService,
+    NavigationController,
+    NavigationLimits,
+    PassiveSearchBaseline,
+)
+from .navigation_eval import run_evaluation
 from .receiver import DEFAULT_RECEIVER_PORT, ReceiverError, start_receiver
 from .validation import ValidationError
 
@@ -139,6 +150,59 @@ def _parser() -> argparse.ArgumentParser:
     related_parser = commands.add_parser("related")
     related_parser.add_argument("node_id")
     _workspace_argument(related_parser)
+
+    lenses = commands.add_parser("lenses").add_subparsers(dest="action", required=True)
+    lenses_create = lenses.add_parser("create")
+    lenses_create.add_argument("lens_id")
+    lenses_create.add_argument("--title", required=True)
+    lenses_create.add_argument("--description", required=True)
+    lenses_create.add_argument("--pin", action="append", required=True)
+    lenses_create.add_argument("--source", action="append", default=[])
+    _workspace_argument(lenses_create)
+    lenses_list = lenses.add_parser("list")
+    _workspace_argument(lenses_list)
+    lenses_show = lenses.add_parser("show")
+    lenses_show.add_argument("lens_id")
+    _workspace_argument(lenses_show)
+
+    memory = commands.add_parser("memory").add_subparsers(dest="action", required=True)
+    memory_search_sources = memory.add_parser("search-sources")
+    memory_search_sources.add_argument("query")
+    memory_search_sources.add_argument("--limit", type=int, default=5)
+    _workspace_argument(memory_search_sources)
+    memory_get_source = memory.add_parser("get-source")
+    memory_get_source.add_argument("source_id")
+    _workspace_argument(memory_get_source)
+    memory_search_knowledge = memory.add_parser("search-knowledge")
+    memory_search_knowledge.add_argument("query")
+    memory_search_knowledge.add_argument("--limit", type=int, default=5)
+    _workspace_argument(memory_search_knowledge)
+    memory_get_knowledge = memory.add_parser("get-knowledge")
+    memory_get_knowledge.add_argument("knowledge_id")
+    _workspace_argument(memory_get_knowledge)
+    memory_list_lenses = memory.add_parser("list-lenses")
+    memory_list_lenses.add_argument("query", nargs="?")
+    memory_list_lenses.add_argument("--limit", type=int, default=5)
+    _workspace_argument(memory_list_lenses)
+    memory_read_lens = memory.add_parser("read-lens")
+    memory_read_lens.add_argument("lens_id")
+    _workspace_argument(memory_read_lens)
+    memory_provenance = memory.add_parser("follow-provenance")
+    memory_provenance.add_argument("resource_id")
+    _workspace_argument(memory_provenance)
+    memory_answer = memory.add_parser("answer")
+    memory_answer.add_argument("question")
+    memory_answer.add_argument("--max-steps", type=int, default=5)
+    memory_answer.add_argument("--max-results", type=int, default=5)
+    memory_answer.add_argument("--max-context-chars", type=int, default=16000)
+    _workspace_argument(memory_answer)
+    memory_baseline = memory.add_parser("baseline")
+    memory_baseline.add_argument("question")
+    memory_baseline.add_argument("--max-results", type=int, default=5)
+    _workspace_argument(memory_baseline)
+    memory_evaluate = memory.add_parser("evaluate")
+    memory_evaluate.add_argument("corpus", type=Path)
+    memory_evaluate.add_argument("--json", action="store_true", dest="as_json")
     return parser
 
 
@@ -172,6 +236,9 @@ def main(argv: list[str] | None = None, stdin: BinaryIO | None = None) -> int:
     try:
         if args.command == "init":
             _print(initialize(args.path, args.name))
+            return 0
+        if args.command == "memory" and args.action == "evaluate":
+            _print(run_evaluation(args.corpus), args.as_json)
             return 0
         root = resolve_workspace(args.workspace)
         if args.command == "receiver":
@@ -253,8 +320,55 @@ def main(argv: list[str] | None = None, stdin: BinaryIO | None = None) -> int:
             value = search(root, args.query, args.node_type)
         elif args.command == "show":
             value = show_node(root, args.node_id)
-        else:
+        elif args.command == "related":
             value = related(root, args.node_id)
+        elif args.command == "lenses":
+            if args.action == "create":
+                value = create_lens(
+                    root,
+                    args.lens_id,
+                    args.title,
+                    args.description,
+                    args.pin,
+                    args.source,
+                )
+            elif args.action == "list":
+                value = list_lens_records(root)
+            else:
+                value = show_lens(root, args.lens_id)
+        else:
+            max_results = getattr(args, "max_results", getattr(args, "limit", 5))
+            service = MemoryNavigationService(
+                root,
+                limits=NavigationLimits(max_results=max_results),
+            )
+            if args.action == "search-sources":
+                value = service.search_sources(args.query, args.limit)
+            elif args.action == "get-source":
+                value = service.get_source(args.source_id)
+            elif args.action == "search-knowledge":
+                value = service.search_knowledge(args.query, args.limit)
+            elif args.action == "get-knowledge":
+                value = service.get_knowledge(args.knowledge_id)
+            elif args.action == "list-lenses":
+                value = service.list_lenses(args.query, args.limit)
+            elif args.action == "read-lens":
+                value = service.read_lens(args.lens_id)
+            elif args.action == "follow-provenance":
+                value = service.follow_provenance(args.resource_id)
+            elif args.action == "answer":
+                value = NavigationController(
+                    service,
+                    ControllerConfig(
+                        max_steps=args.max_steps,
+                        max_results=args.max_results,
+                        max_context_chars=args.max_context_chars,
+                    ),
+                ).answer(args.question)
+            else:
+                value = PassiveSearchBaseline(service, max_results=args.max_results).answer(
+                    args.question
+                )
         if args.command == "sources" and args.action == "show":
             _print_source(value, args.as_json)
         else:
