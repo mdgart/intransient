@@ -88,6 +88,18 @@ class ControllerConfig:
             raise WorkspaceError("max_context_chars must not exceed 200000")
 
 
+@dataclass(frozen=True)
+class PlannerResponse:
+    """One structured planner action plus auditable, non-content usage metadata."""
+
+    action: dict[str, Any]
+    model: str | None = None
+    input_tokens: int = 0
+    output_tokens: int = 0
+    latency_ms: float = 0.0
+    estimated_cost_usd: float | None = None
+
+
 class SearchIndex(Protocol):
     """Derived search boundary; canonical workspace files remain authoritative."""
 
@@ -103,7 +115,7 @@ class NavigationPlannerProvider(Protocol):
 
     name: str
 
-    def choose_action(self, request: dict[str, Any]) -> dict[str, Any]: ...
+    def choose_action(self, request: dict[str, Any]) -> PlannerResponse | dict[str, Any]: ...
 
 
 def _terms(value: str) -> list[str]:
@@ -300,6 +312,7 @@ class MemoryNavigationService:
         "get_source",
         "search_knowledge",
         "get_knowledge",
+        "get_knowledge_history",
         "list_lenses",
         "read_lens",
         "follow_provenance",
@@ -397,6 +410,40 @@ class MemoryNavigationService:
             "evidence": evidence,
             "artifact": artifact,
             "canonical_locator": f"intransient://{node['id']}",
+        }
+
+    def get_knowledge_history(self, knowledge_id: str) -> dict[str, Any]:
+        """Return the bounded supersession component containing one confirmed node."""
+        self.get_knowledge(knowledge_id)
+        pending = [knowledge_id]
+        seen: set[str] = set()
+        edges: set[tuple[str, str]] = set()
+        while pending and len(seen) < self.limits.max_results:
+            current = pending.pop(0)
+            if current in seen:
+                continue
+            seen.add(current)
+            for item in related(self.root, current):
+                if item["type"] != "supersedes":
+                    continue
+                source = item["source"]
+                target = item["target"]
+                edges.add((source, target))
+                neighbor = target if current == source else source
+                if neighbor not in seen and neighbor not in pending:
+                    pending.append(neighbor)
+        records = [self.get_knowledge(item) for item in sorted(seen)]
+        records.sort(key=lambda item: (not item["current"], item["id"]))
+        return {
+            "resource_type": "knowledge-history",
+            "anchor_id": knowledge_id,
+            "current_ids": [item["id"] for item in records if item["current"]],
+            "records": records,
+            "supersession_edges": [
+                {"type": "supersedes", "source": source, "target": target}
+                for source, target in sorted(edges)
+            ],
+            "truncated": bool(pending),
         }
 
     def list_lenses(
@@ -703,6 +750,7 @@ PLANNER_TOOL_SCHEMAS: tuple[dict[str, Any], ...] = (
     {"name": "get_source", "arguments": {"source_id": "string"}},
     {"name": "search_knowledge", "arguments": {"query": "string", "limit": "integer"}},
     {"name": "get_knowledge", "arguments": {"knowledge_id": "string"}},
+    {"name": "get_knowledge_history", "arguments": {"knowledge_id": "string"}},
     {"name": "list_lenses", "arguments": {"query": "string|null", "limit": "integer"}},
     {"name": "read_lens", "arguments": {"lens_id": "string"}},
     {"name": "follow_provenance", "arguments": {"resource_id": "string"}},
@@ -713,6 +761,7 @@ _TOOL_ARGUMENTS: dict[str, tuple[set[str], set[str]]] = {
     "get_source": ({"source_id"}, set()),
     "search_knowledge": ({"query"}, {"limit"}),
     "get_knowledge": ({"knowledge_id"}, set()),
+    "get_knowledge_history": ({"knowledge_id"}, set()),
     "list_lenses": (set(), {"query", "limit"}),
     "read_lens": ({"lens_id"}, set()),
     "follow_provenance": ({"resource_id"}, set()),
@@ -726,7 +775,7 @@ def _validate_planner_action(value: Any) -> dict[str, Any]:
     if forbidden:
         raise WorkspaceError("navigation planner must not return private reasoning")
     action = value.get("action")
-    if action == "finish":
+    if action in {"answer", "finish"}:
         allowed = {"action", "answer", "evidence", "stop_reason"}
         if set(value) - allowed:
             raise WorkspaceError("navigation planner finish contains unsupported fields")
@@ -743,8 +792,14 @@ def _validate_planner_action(value: Any) -> dict[str, Any]:
         if value.get("stop_reason") not in {"answer", "insufficient-trusted-knowledge"}:
             raise WorkspaceError("navigation planner returned an invalid stop reason")
         return value
+    if action == "insufficient":
+        if set(value) != {"action", "reason_code"}:
+            raise WorkspaceError("navigation planner insufficiency contains unsupported fields")
+        if value["reason_code"] != "missing-trusted-evidence":
+            raise WorkspaceError("navigation planner returned an invalid insufficiency reason")
+        return value
     if action != "tool":
-        raise WorkspaceError("navigation planner action must be tool or finish")
+        raise WorkspaceError("navigation planner action must be tool, answer, or insufficient")
     if set(value) != {"action", "tool", "arguments"}:
         raise WorkspaceError("navigation planner tool action contains unsupported fields")
     tool = value.get("tool")
@@ -784,6 +839,35 @@ class ModelNavigationController:
         observed_ids: set[str] = set()
         context_chars = 0
         planner_calls = 0
+        planner_input_tokens = 0
+        planner_output_tokens = 0
+        planner_latency_ms = 0.0
+        estimated_cost_usd = 0.0
+        has_cost = False
+
+        def finish(
+            stop_reason: str,
+            *,
+            answer: str = "Insufficient trusted Intransient knowledge to answer this question.",
+            evidence: dict[str, list[str]] | None = None,
+        ) -> dict[str, Any]:
+            return {
+                "question": question,
+                "answer": answer,
+                "evidence": evidence or {"knowledge_ids": [], "source_ids": [], "lens_ids": []},
+                "trace": trace,
+                "stop_reason": stop_reason,
+                "memory_operations": len(trace),
+                "planner_calls": planner_calls,
+                "retrieved_context_chars": context_chars,
+                "estimated_context_tokens": (context_chars + 3) // 4,
+                "planner_provider": self.provider.name,
+                "planner_model": getattr(self.provider, "model", None),
+                "planner_input_tokens": planner_input_tokens,
+                "planner_output_tokens": planner_output_tokens,
+                "planner_latency_ms": round(planner_latency_ms, 3),
+                "estimated_cost_usd": round(estimated_cost_usd, 8) if has_cost else None,
+            }
 
         while True:
             request = {
@@ -811,24 +895,37 @@ class ModelNavigationController:
                     },
                 },
             }
-            action = _validate_planner_action(self.provider.choose_action(request))
-            planner_calls += 1
-            if action["action"] == "finish":
+            try:
+                raw_response = self.provider.choose_action(request)
+                planner_calls += 1
+                response = (
+                    raw_response
+                    if isinstance(raw_response, PlannerResponse)
+                    else PlannerResponse(action=raw_response)
+                )
+                planner_input_tokens += response.input_tokens
+                planner_output_tokens += response.output_tokens
+                planner_latency_ms += response.latency_ms
+                if response.estimated_cost_usd is not None:
+                    estimated_cost_usd += response.estimated_cost_usd
+                    has_cost = True
+            except Exception:
+                return finish("planner-provider-error")
+            try:
+                action = _validate_planner_action(response.action)
+            except WorkspaceError:
+                return finish("planner-invalid-output")
+            if action["action"] == "insufficient":
+                return finish("insufficient-trusted-knowledge")
+            if action["action"] in {"answer", "finish"}:
                 cited = set().union(*(set(action["evidence"][key]) for key in action["evidence"]))
                 if not cited.issubset(observed_ids):
-                    raise WorkspaceError("navigation planner cited resources it did not observe")
-                return {
-                    "question": question,
-                    "answer": action["answer"],
-                    "evidence": action["evidence"],
-                    "trace": trace,
-                    "stop_reason": action["stop_reason"],
-                    "memory_operations": len(trace),
-                    "planner_calls": planner_calls,
-                    "retrieved_context_chars": context_chars,
-                    "estimated_context_tokens": (context_chars + 3) // 4,
-                    "planner_provider": self.provider.name,
-                }
+                    return finish("planner-invalid-citation")
+                return finish(
+                    action.get("stop_reason", "answer"),
+                    answer=action["answer"],
+                    evidence=action["evidence"],
+                )
 
             if len(trace) >= self.config.max_steps:
                 break
@@ -849,36 +946,14 @@ class ModelNavigationController:
             if context_chars + len(serialized) > self.config.max_context_chars:
                 event["status"] = "context-budget-exceeded"
                 trace.append(event)
-                return {
-                    "question": question,
-                    "answer": "Insufficient trusted Intransient knowledge to answer this question.",
-                    "evidence": {"knowledge_ids": [], "source_ids": [], "lens_ids": []},
-                    "trace": trace,
-                    "stop_reason": "context-budget",
-                    "memory_operations": len(trace),
-                    "planner_calls": planner_calls,
-                    "retrieved_context_chars": context_chars,
-                    "estimated_context_tokens": (context_chars + 3) // 4,
-                    "planner_provider": self.provider.name,
-                }
+                return finish("context-budget")
             event["status"] = "completed"
             trace.append(event)
             context_chars += len(serialized)
             observed_ids.update(event["result_ids"])
             observations.append({"step": event["step"], "tool": action["tool"], "result": result})
 
-        return {
-            "question": question,
-            "answer": "Insufficient trusted Intransient knowledge to answer this question.",
-            "evidence": {"knowledge_ids": [], "source_ids": [], "lens_ids": []},
-            "trace": trace,
-            "stop_reason": "step-limit",
-            "memory_operations": len(trace),
-            "planner_calls": planner_calls,
-            "retrieved_context_chars": context_chars,
-            "estimated_context_tokens": (context_chars + 3) // 4,
-            "planner_provider": self.provider.name,
-        }
+        return finish("step-limit")
 
 
 def assert_trace_is_safe(trace: list[dict[str, Any]]) -> None:

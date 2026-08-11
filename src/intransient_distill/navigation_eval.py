@@ -34,7 +34,7 @@ from .navigation import (
 )
 
 EVALUATION_TIME = datetime(2026, 8, 7, 12, 0, tzinfo=UTC)
-SYSTEMS = ("passive_search", "deterministic_active", "model_planner_control")
+BASE_SYSTEMS = ("passive_search", "deterministic_active", "model_planner_control")
 FAILURE_CLASSES = {
     "retrieval-failure",
     "planner-navigation-failure",
@@ -44,6 +44,19 @@ FAILURE_CLASSES = {
     "temporal-supersession-failure",
     "insufficient-source-data",
     "evaluation-ambiguity",
+}
+MODEL_FAILURE_CLASSES = {
+    "retrieval-miss",
+    "wrong-lens-selection",
+    "failure-to-broaden-from-lens",
+    "historical-current-confusion",
+    "provenance-miss",
+    "unnecessary-tool-use",
+    "looping-or-budget-exhaustion",
+    "invalid-model-output",
+    "unsupported-final-answer",
+    "false-insufficiency",
+    "false-grounded-answer",
 }
 
 
@@ -325,6 +338,34 @@ def _failure_classification(
     return "retrieval-failure"
 
 
+def _model_failure_classification(
+    case: dict[str, Any], result: dict[str, Any], metrics: dict[str, Any], telemetry: dict[str, Any]
+) -> str | None:
+    if metrics["answer_correct"] and metrics["evidence_correct"]:
+        return None
+    stop = result["stop_reason"]
+    expected = _expectation(case)
+    if stop in {"planner-provider-error", "planner-invalid-output", "planner-invalid-citation"}:
+        return "invalid-model-output"
+    if stop in {"step-limit", "context-budget"}:
+        return "looping-or-budget-exhaustion"
+    if stop == "insufficient-trusted-knowledge" and not expected["allow_insufficient"]:
+        return "false-insufficiency"
+    if expected["allow_insufficient"] and stop == "answer":
+        return "false-grounded-answer"
+    if case["category"] in {"temporal", "conflicting-historical"}:
+        return "historical-current-confusion"
+    if telemetry["selected_lens_id"] and telemetry["expected_knowledge_elsewhere"]:
+        if not any(event["tool"] == "search_knowledge" for event in result["trace"]):
+            return "failure-to-broaden-from-lens"
+        return "wrong-lens-selection"
+    if metrics["answer_correct"] and not metrics["provenance_correct"]:
+        return "provenance-miss"
+    if metrics["unsupported_claim_rate"]:
+        return "unsupported-final-answer"
+    return "retrieval-miss"
+
+
 def _score_result(
     service: MemoryNavigationService, result: dict[str, Any], case: dict[str, Any]
 ) -> dict[str, Any]:
@@ -380,6 +421,10 @@ def _score_result(
         "memory_operations": result["memory_operations"],
         "retrieved_context_chars": result["retrieved_context_chars"],
         "estimated_context_tokens": result["estimated_context_tokens"],
+        "planner_input_tokens": result.get("planner_input_tokens", 0),
+        "planner_output_tokens": result.get("planner_output_tokens", 0),
+        "planner_latency_ms": result.get("planner_latency_ms", 0.0),
+        "estimated_cost_usd": result.get("estimated_cost_usd"),
         "stop_reason": result["stop_reason"],
         "retrieved_ids": retrieved_ids,
     }
@@ -391,6 +436,10 @@ def _timed_answer(answerer: Any, question: str) -> tuple[dict[str, Any], float]:
     latency_ms = (time.perf_counter() - started) * 1000
     assert_trace_is_safe(result["trace"])
     return result, round(latency_ms, 3)
+
+
+def _systems(cases: list[dict[str, Any]]) -> tuple[str, ...]:
+    return tuple(key for key in (*BASE_SYSTEMS, "model_planner") if key in cases[0])
 
 
 def _aggregate(cases: list[dict[str, Any]]) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -433,19 +482,27 @@ def _aggregate(cases: list[dict[str, Any]]) -> tuple[dict[str, Any], dict[str, A
                 sum(m["estimated_context_tokens"] for m in metrics) / len(metrics), 3
             ),
             "mean_latency_ms": round(sum(m["latency_ms"] for m in metrics) / len(metrics), 3),
+            "total_planner_input_tokens": sum(m["planner_input_tokens"] for m in metrics),
+            "total_planner_output_tokens": sum(m["planner_output_tokens"] for m in metrics),
+            "total_estimated_cost_usd": (
+                round(sum(m["estimated_cost_usd"] or 0 for m in metrics), 8)
+                if any(m["estimated_cost_usd"] is not None for m in metrics)
+                else None
+            ),
         }
 
+    systems = _systems(cases)
     by_category = {
-        category: {system: summarize(rows, system) for system in SYSTEMS}
+        category: {system: summarize(rows, system) for system in systems}
         for category, rows in sorted(category_rows.items())
     }
-    overall = {system: summarize(cases, system) for system in SYSTEMS}
+    overall = {system: summarize(cases, system) for system in systems}
     return overall, by_category
 
 
 def _aggregate_lens_telemetry(cases: list[dict[str, Any]]) -> dict[str, Any]:
     aggregated: dict[str, Any] = {}
-    for system in SYSTEMS:
+    for system in _systems(cases):
         telemetry = [case[system]["lens_telemetry"] for case in cases]
         selected_applicable = [
             item for item in telemetry if item["expected_answer_in_selected_lens"] is not None
@@ -473,12 +530,14 @@ def evaluate_workspace(
     root: Path,
     *,
     planner_provider_factory: Any | None = ScriptedPlannerProvider,
+    real_planner_provider_factory: Any | None = None,
 ) -> dict[str, Any]:
     limits = NavigationLimits(max_results=5, max_excerpt_chars=2000)
     service = MemoryNavigationService(root, limits=limits)
     config = ControllerConfig(max_steps=5, max_results=5, max_context_chars=16000)
     cases: list[dict[str, Any]] = []
     failures: Counter[str] = Counter()
+    model_failures: Counter[str] = Counter()
     for case in corpus["questions"]:
         answerers: dict[str, Any] = {
             "passive_search": PassiveSearchBaseline(service, max_results=5),
@@ -491,6 +550,10 @@ def evaluate_workspace(
             )
         else:
             answerers["model_planner_control"] = NavigationController(service, config)
+        if real_planner_provider_factory is not None:
+            answerers["model_planner"] = ModelNavigationController(
+                service, real_planner_provider_factory(case), config
+            )
 
         evaluated: dict[str, Any] = {}
         for system, answerer in answerers.items():
@@ -501,11 +564,17 @@ def evaluate_workspace(
             failure = _failure_classification(case, metrics, telemetry)
             if system == "deterministic_active" and failure:
                 failures[failure] += 1
+            model_failure = None
+            if system == "model_planner":
+                model_failure = _model_failure_classification(case, result, metrics, telemetry)
+                if model_failure:
+                    model_failures[model_failure] += 1
             evaluated[system] = {
                 "result": result,
                 "metrics": metrics,
                 "lens_telemetry": telemetry,
                 "failure_classification": failure,
+                "model_failure_classification": model_failure,
             }
         cases.append(
             {
@@ -517,14 +586,15 @@ def evaluate_workspace(
         )
 
     overall, by_category = _aggregate(cases)
-    trust = overall["deterministic_active"]["trusted_insufficiency_correct"]
-    trust_applicable = overall["deterministic_active"]["trusted_insufficiency_applicable"]
-    unsupported = overall["deterministic_active"]["mean_unsupported_claim_rate"]
-    active_correct = overall["deterministic_active"]["answer_correct"]
+    decision_system = "model_planner" if "model_planner" in overall else "deterministic_active"
+    trust = overall[decision_system]["trusted_insufficiency_correct"]
+    trust_applicable = overall[decision_system]["trusted_insufficiency_applicable"]
+    unsupported = overall[decision_system]["mean_unsupported_claim_rate"]
+    active_correct = overall[decision_system]["answer_correct"]
     passive_correct = overall["passive_search"]["answer_correct"]
     if (
         active_correct <= passive_correct
-        and overall["deterministic_active"]["provenance_correct"]
+        and overall[decision_system]["provenance_correct"]
         <= overall["passive_search"]["provenance_correct"]
     ):
         recommendation = "Stop"
@@ -532,13 +602,14 @@ def evaluate_workspace(
         trust == trust_applicable
         and unsupported == 0
         and active_correct >= passive_correct
-        and overall["deterministic_active"]["provenance_correct"]
+        and overall[decision_system]["provenance_correct"]
         > overall["passive_search"]["provenance_correct"]
     ):
         recommendation = "Proceed"
     else:
         recommendation = "Revise"
-    dominant = failures.most_common(1)[0][0] if failures else "none-observed"
+    selected_failures = model_failures if decision_system == "model_planner" else failures
+    dominant = selected_failures.most_common(1)[0][0] if selected_failures else "none-observed"
     next_map = {
         "retrieval-failure": "hybrid-search-spike",
         "planner-navigation-failure": "model-navigation-controller",
@@ -549,6 +620,17 @@ def evaluate_workspace(
         "insufficient-source-data": "improve-distillation-and-review",
         "evaluation-ambiguity": "improve-evaluation-labels",
         "none-observed": "model-navigation-controller",
+        "retrieval-miss": "hybrid-search-spike",
+        "wrong-lens-selection": "knowledge-lens-v2",
+        "failure-to-broaden-from-lens": "revise-model-navigation-controller",
+        "historical-current-confusion": "revise-model-navigation-controller",
+        "provenance-miss": "improve-distillation-and-review",
+        "unnecessary-tool-use": "revise-model-navigation-controller",
+        "looping-or-budget-exhaustion": "revise-model-navigation-controller",
+        "invalid-model-output": "revise-model-navigation-controller",
+        "unsupported-final-answer": "revise-model-navigation-controller",
+        "false-insufficiency": "revise-model-navigation-controller",
+        "false-grounded-answer": "stop-model-navigation-controller",
     }
     return {
         "format_version": 2,
@@ -559,43 +641,108 @@ def evaluate_workspace(
                 "provider-neutral planner loop exercised by pre-labeled deterministic fake; "
                 "not evidence of live model planning quality"
             ),
-            "provider_or_model_calls": 0,
-            "token_usage": "estimated from retrieved UTF-8 context characters",
+            "provider_or_model_calls": sum(
+                case.get("model_planner", {}).get("result", {}).get("planner_calls", 0)
+                for case in cases
+            ),
+            "token_usage": (
+                "provider-reported for model planner; estimated from retrieved UTF-8 "
+                "context characters for deterministic controls"
+            ),
         },
         "summary": {
             "case_count": len(cases),
             "category_count": len(by_category),
             "overall": overall,
             "failure_breakdown": dict(sorted(failures.items())),
+            "model_failure_breakdown": dict(sorted(model_failures.items())),
             "lens_findings": _aggregate_lens_telemetry(cases),
             "dominant_bottleneck": dominant,
             "what_should_we_build_next": next_map[dominant],
             "recommendation": recommendation,
+            "recommendation_system": decision_system,
         },
         "by_category": by_category,
         "cases": cases,
     }
 
 
-def run_evaluation(corpus_path: Path, workspace_path: Path | None = None) -> dict[str, Any]:
+def run_evaluation(
+    corpus_path: Path,
+    workspace_path: Path | None = None,
+    *,
+    real_planner_provider_factory: Any | None = None,
+    repeats: int = 1,
+) -> dict[str, Any]:
+    if not 1 <= repeats <= 20:
+        raise WorkspaceError("evaluation repeats must be between 1 and 20")
+    if repeats > 1:
+        if workspace_path is not None:
+            raise WorkspaceError("repeated sanitized evaluation requires an ephemeral workspace")
+        reports = [
+            run_evaluation(
+                corpus_path,
+                real_planner_provider_factory=real_planner_provider_factory,
+                repeats=1,
+            )
+            for _ in range(repeats)
+        ]
+        report = reports[0]
+        report["repeat_count"] = repeats
+        report["repeat_summaries"] = [item["summary"] for item in reports]
+        if "model_planner" in report["summary"]["overall"]:
+            model_rows = [item["summary"]["overall"]["model_planner"] for item in reports]
+            report["summary"]["repeated_model_planner"] = {
+                "runs": repeats,
+                "mean_answer_correct": round(
+                    sum(item["answer_correct"] for item in model_rows) / repeats, 3
+                ),
+                "min_answer_correct": min(item["answer_correct"] for item in model_rows),
+                "max_answer_correct": max(item["answer_correct"] for item in model_rows),
+                "total_input_tokens": sum(
+                    item["total_planner_input_tokens"] for item in model_rows
+                ),
+                "total_output_tokens": sum(
+                    item["total_planner_output_tokens"] for item in model_rows
+                ),
+                "mean_latency_ms": round(
+                    sum(item["mean_latency_ms"] for item in model_rows) / repeats, 3
+                ),
+            }
+        return report
     corpus = load_corpus(corpus_path)
     if workspace_path is not None:
         build_workspace(corpus, workspace_path)
-        return evaluate_workspace(corpus, workspace_path)
+        return evaluate_workspace(
+            corpus, workspace_path, real_planner_provider_factory=real_planner_provider_factory
+        )
     with tempfile.TemporaryDirectory(prefix="intransient-navigation-eval-") as temporary:
         root = Path(temporary) / "workspace"
         build_workspace(corpus, root)
-        return evaluate_workspace(corpus, root)
+        return evaluate_workspace(
+            corpus, root, real_planner_provider_factory=real_planner_provider_factory
+        )
 
 
-def run_workspace_evaluation(question_path: Path, workspace_path: Path) -> dict[str, Any]:
+def run_workspace_evaluation(
+    question_path: Path,
+    workspace_path: Path,
+    *,
+    real_planner_provider_factory: Any | None = None,
+) -> dict[str, Any]:
     """Evaluate private pre-labeled questions without copying workspace data."""
     question_set = load_corpus(question_path, require_workspace=False)
-    return evaluate_workspace(question_set, workspace_path, planner_provider_factory=None)
+    return evaluate_workspace(
+        question_set,
+        workspace_path,
+        planner_provider_factory=ScriptedPlannerProvider,
+        real_planner_provider_factory=real_planner_provider_factory,
+    )
 
 
 def render_markdown_report(report: dict[str, Any]) -> str:
     summary = report["summary"]
+    systems = tuple(report["summary"]["overall"])
     lines = [
         "# Memory Navigation Evaluation",
         "",
@@ -610,9 +757,10 @@ def render_markdown_report(report: dict[str, Any]) -> str:
         "passive_search": "Passive",
         "deterministic_active": "Deterministic",
         "model_planner_control": "Model-planner control",
+        "model_planner": "Real model planner",
     }
     for category, systems in report["by_category"].items():
-        for system in SYSTEMS:
+        for system in systems:
             metrics = systems[system]
             provenance = (
                 f"{metrics['provenance_correct']}/{metrics['provenance_applicable']}"

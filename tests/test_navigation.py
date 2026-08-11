@@ -30,6 +30,7 @@ from intransient_distill.navigation_eval import (
     run_evaluation,
     write_evaluation_reports,
 )
+from intransient_distill.navigation_provider import OpenAINavigationPlannerProvider
 from intransient_distill.product_cli import main
 
 CORPUS = Path(__file__).parents[1] / "eval/navigation/corpus.yaml"
@@ -304,10 +305,11 @@ def test_model_planner_rejects_reasoning_and_unobserved_citations(
             del request
             return {"action": "finish", "analysis": "hidden"}
 
-    with pytest.raises(WorkspaceError, match="private reasoning"):
-        ModelNavigationController(
-            MemoryNavigationService(navigation_workspace), ReasoningPlanner()
-        ).answer("Question")
+    reasoning_result = ModelNavigationController(
+        MemoryNavigationService(navigation_workspace), ReasoningPlanner()
+    ).answer("Question")
+    assert reasoning_result["stop_reason"] == "planner-invalid-output"
+    assert not any(reasoning_result["evidence"].values())
 
     class CitationPlanner:
         name = "bad-citation"
@@ -325,10 +327,11 @@ def test_model_planner_rejects_reasoning_and_unobserved_citations(
                 "stop_reason": "answer",
             }
 
-    with pytest.raises(WorkspaceError, match="did not observe"):
-        ModelNavigationController(
-            MemoryNavigationService(navigation_workspace), CitationPlanner()
-        ).answer("Question")
+    citation_result = ModelNavigationController(
+        MemoryNavigationService(navigation_workspace), CitationPlanner()
+    ).answer("Question")
+    assert citation_result["stop_reason"] == "planner-invalid-citation"
+    assert not any(citation_result["evidence"].values())
 
 
 def test_model_planner_enforces_step_and_context_limits(navigation_workspace: Path) -> None:
@@ -369,6 +372,146 @@ def test_model_planner_enforces_step_and_context_limits(navigation_workspace: Pa
     ).answer("Question")
     assert context_result["stop_reason"] == "context-budget"
     assert context_result["trace"][-1]["status"] == "context-budget-exceeded"
+
+
+def test_knowledge_history_is_bounded_and_preserves_current_and_historical_nodes(
+    navigation_workspace: Path,
+) -> None:
+    history = MemoryNavigationService(navigation_workspace).get_knowledge_history(
+        "decision-postgres-canonical"
+    )
+    assert history["anchor_id"] == "decision-postgres-canonical"
+    assert history["current_ids"] == ["decision-postgres-canonical"]
+    assert {item["id"] for item in history["records"]} == {
+        "decision-postgres-canonical",
+        "decision-markdown-canonical",
+    }
+    assert history["supersession_edges"] == [
+        {
+            "type": "supersedes",
+            "source": "decision-postgres-canonical",
+            "target": "decision-markdown-canonical",
+        }
+    ]
+
+
+def test_openai_navigation_provider_requests_strict_structured_output_without_storage() -> None:
+    class Usage:
+        input_tokens = 11
+        output_tokens = 7
+
+    class Response:
+        output_text = '{"action":"insufficient","reason_code":"missing-trusted-evidence"}'
+        usage = Usage()
+
+    class Responses:
+        def __init__(self) -> None:
+            self.request: dict = {}
+
+        def create(self, **kwargs: object) -> Response:
+            self.request = kwargs
+            return Response()
+
+    class Client:
+        def __init__(self) -> None:
+            self.responses = Responses()
+
+    client = Client()
+    provider = OpenAINavigationPlannerProvider(model="test-model", client=client)
+    result = provider.choose_action({"question": "Unknown", "observations": []})
+
+    assert result.action["action"] == "insufficient"
+    assert result.input_tokens == 11
+    assert result.output_tokens == 7
+    assert client.responses.request["store"] is False
+    assert client.responses.request["text"]["format"]["strict"] is True
+    serialized = json.dumps(client.responses.request)
+    assert "distillation-v1" not in serialized
+    assert "distillation-v2" not in serialized
+
+
+def test_model_planner_can_broaden_from_lens_and_follow_history(
+    navigation_workspace: Path,
+) -> None:
+    class HistoryPlanner:
+        name = "history-fake"
+
+        def choose_action(self, request: dict) -> dict:
+            tools = [item["tool"] for item in request["observations"]]
+            if not tools:
+                return {
+                    "action": "tool",
+                    "tool": "read_lens",
+                    "arguments": {"lens_id": "lens-project-alpha"},
+                }
+            if tools == ["read_lens"]:
+                return {
+                    "action": "tool",
+                    "tool": "search_knowledge",
+                    "arguments": {"query": "PostgreSQL canonical store", "limit": 5},
+                }
+            if tools[-1] == "search_knowledge":
+                return {
+                    "action": "tool",
+                    "tool": "get_knowledge_history",
+                    "arguments": {"knowledge_id": "decision-postgres-canonical"},
+                }
+            return {
+                "action": "answer",
+                "answer": "PostgreSQL replaced the historical Markdown-only store.",
+                "evidence": {
+                    "knowledge_ids": [
+                        "decision-postgres-canonical",
+                        "decision-markdown-canonical",
+                    ],
+                    "source_ids": [],
+                    "lens_ids": ["lens-project-alpha"],
+                },
+                "stop_reason": "answer",
+            }
+
+    result = ModelNavigationController(
+        MemoryNavigationService(navigation_workspace), HistoryPlanner()
+    ).answer("What replaced the historical canonical store?")
+    assert [event["tool"] for event in result["trace"]] == [
+        "read_lens",
+        "search_knowledge",
+        "get_knowledge_history",
+    ]
+    assert result["stop_reason"] == "answer"
+    assert_trace_is_safe(result["trace"])
+
+
+def test_model_planner_insufficiency_and_provider_errors_fail_closed(
+    navigation_workspace: Path,
+) -> None:
+    class InsufficientPlanner:
+        name = "insufficient-fake"
+
+        def choose_action(self, request: dict) -> dict:
+            del request
+            return {"action": "insufficient", "reason_code": "missing-trusted-evidence"}
+
+    result = ModelNavigationController(
+        MemoryNavigationService(navigation_workspace), InsufficientPlanner()
+    ).answer("Unknown")
+    assert result["stop_reason"] == "insufficient-trusted-knowledge"
+    assert result["trace"] == []
+    assert not any(result["evidence"].values())
+
+    class FailingPlanner:
+        name = "failing-fake"
+
+        def choose_action(self, request: dict) -> dict:
+            del request
+            raise RuntimeError("provider unavailable")
+
+    failed = ModelNavigationController(
+        MemoryNavigationService(navigation_workspace), FailingPlanner()
+    ).answer("Unknown")
+    assert failed["stop_reason"] == "planner-provider-error"
+    assert "provider unavailable" not in json.dumps(failed)
+    assert not any(failed["evidence"].values())
 
 
 def test_batch_reports_are_machine_and_human_readable(tmp_path: Path) -> None:

@@ -6,8 +6,8 @@ working and updates after working.
 
 The distillation spike passed with caveats, the first human-reviewed local
 workflow is implemented, and authenticated ChatGPT active-branch capture has
-passed its completeness spike. The current phase is realistic memory-navigation
-dogfooding.
+passed its completeness spike. The current phase evaluates a bounded real-model
+navigation controller over the existing dogfood.
 
 ## Current scope
 
@@ -46,6 +46,8 @@ dogfooding.
   architecture, passive baseline, sanitized evaluation, results, and decision
 - [Memory Navigation dogfood](docs/MEMORY_NAVIGATION_DOGFOOD.md): 30-case
   challenge set, planner boundary, category results, and revised decision
+- [Model Navigation Controller](docs/MODEL_NAVIGATION_CONTROLLER.md): real
+  structured-output planning, history navigation, and fail-closed evaluation
 - [Seed corpus](eval/corpus/001-planning-exchange.md): initial smoke-test input
 - [Ground truth](eval/ground-truth/001-planning-exchange.yaml): labels written
   independently of a distiller output
@@ -56,9 +58,9 @@ Distillation spike: passed with caveats.
 
 Current baseline: `distillation-v2` with schema v1.
 
-Current phase: evaluate navigation over a larger realistic challenge set and
-diagnose whether retrieval, planning, lenses, or confirmed knowledge is the
-dominant bottleneck.
+Current phase: compare passive search, deterministic active navigation, a real
+tool-capable model planner, and the deterministic fake control before changing
+retrieval or the Knowledge Lens format.
 
 The established product path is:
 
@@ -287,6 +289,13 @@ Markdown reports under ignored `eval/private/` storage:
 
 ```sh
 intransient memory evaluate eval/navigation/corpus.yaml --json
+```
+
+Explicitly enable the real provider-backed fourth strategy:
+
+```sh
+intransient memory evaluate eval/navigation/corpus.yaml \
+  --planner model --model gpt-5.6-sol
 ```
 
 Run the same scoring framework against a private local workspace without

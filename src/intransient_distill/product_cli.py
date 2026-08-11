@@ -35,6 +35,7 @@ from .mvp import (
 from .navigation import (
     ControllerConfig,
     MemoryNavigationService,
+    ModelNavigationController,
     NavigationController,
     NavigationLimits,
     PassiveSearchBaseline,
@@ -44,6 +45,7 @@ from .navigation_eval import (
     run_workspace_evaluation,
     write_evaluation_reports,
 )
+from .navigation_provider import DEFAULT_NAVIGATION_MODEL, OpenAINavigationPlannerProvider
 from .receiver import DEFAULT_RECEIVER_PORT, ReceiverError, start_receiver
 from .validation import ValidationError
 
@@ -51,6 +53,11 @@ from .validation import ValidationError
 def _workspace_argument(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--workspace", type=Path)
     parser.add_argument("--json", action="store_true", dest="as_json")
+
+
+def _reuse_provider(provider: Any, case: dict[str, Any]) -> Any:
+    del case
+    return provider
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -184,6 +191,9 @@ def _parser() -> argparse.ArgumentParser:
     memory_get_knowledge = memory.add_parser("get-knowledge")
     memory_get_knowledge.add_argument("knowledge_id")
     _workspace_argument(memory_get_knowledge)
+    memory_get_history = memory.add_parser("get-knowledge-history")
+    memory_get_history.add_argument("knowledge_id")
+    _workspace_argument(memory_get_history)
     memory_list_lenses = memory.add_parser("list-lenses")
     memory_list_lenses.add_argument("query", nargs="?")
     memory_list_lenses.add_argument("--limit", type=int, default=5)
@@ -199,6 +209,10 @@ def _parser() -> argparse.ArgumentParser:
     memory_answer.add_argument("--max-steps", type=int, default=5)
     memory_answer.add_argument("--max-results", type=int, default=5)
     memory_answer.add_argument("--max-context-chars", type=int, default=16000)
+    memory_answer.add_argument(
+        "--planner", choices=("deterministic", "model"), default="deterministic"
+    )
+    memory_answer.add_argument("--model", default=DEFAULT_NAVIGATION_MODEL)
     _workspace_argument(memory_answer)
     memory_baseline = memory.add_parser("baseline")
     memory_baseline.add_argument("question")
@@ -210,12 +224,19 @@ def _parser() -> argparse.ArgumentParser:
         "--output-dir", type=Path, default=Path("eval/private/memory-navigation")
     )
     memory_evaluate.add_argument("--json", action="store_true", dest="as_json")
+    memory_evaluate.add_argument("--planner", choices=("offline", "model"), default="offline")
+    memory_evaluate.add_argument("--model", default=DEFAULT_NAVIGATION_MODEL)
+    memory_evaluate.add_argument("--repeats", type=int, default=1)
     memory_evaluate_workspace = memory.add_parser("evaluate-workspace")
     memory_evaluate_workspace.add_argument("questions", type=Path)
     memory_evaluate_workspace.add_argument(
         "--output-dir", type=Path, default=Path("eval/private/memory-navigation")
     )
     _workspace_argument(memory_evaluate_workspace)
+    memory_evaluate_workspace.add_argument(
+        "--planner", choices=("offline", "model"), default="offline"
+    )
+    memory_evaluate_workspace.add_argument("--model", default=DEFAULT_NAVIGATION_MODEL)
     return parser
 
 
@@ -251,13 +272,27 @@ def main(argv: list[str] | None = None, stdin: BinaryIO | None = None) -> int:
             _print(initialize(args.path, args.name))
             return 0
         if args.command == "memory" and args.action == "evaluate":
-            report = run_evaluation(args.corpus)
+            factory = None
+            if args.planner == "model":
+                provider = OpenAINavigationPlannerProvider(model=args.model)
+                factory = lambda case: _reuse_provider(provider, case)  # noqa: E731
+            report = run_evaluation(
+                args.corpus,
+                real_planner_provider_factory=factory,
+                repeats=args.repeats,
+            )
             paths = write_evaluation_reports(report, args.output_dir)
             _print(report if args.as_json else {"reports": paths, "summary": report["summary"]})
             return 0
         root = resolve_workspace(args.workspace)
         if args.command == "memory" and args.action == "evaluate-workspace":
-            report = run_workspace_evaluation(args.questions, root)
+            factory = None
+            if args.planner == "model":
+                provider = OpenAINavigationPlannerProvider(model=args.model)
+                factory = lambda case: _reuse_provider(provider, case)  # noqa: E731
+            report = run_workspace_evaluation(
+                args.questions, root, real_planner_provider_factory=factory
+            )
             paths = write_evaluation_reports(report, args.output_dir)
             _print(report if args.as_json else {"reports": paths, "summary": report["summary"]})
             return 0
@@ -370,6 +405,8 @@ def main(argv: list[str] | None = None, stdin: BinaryIO | None = None) -> int:
                 value = service.search_knowledge(args.query, args.limit)
             elif args.action == "get-knowledge":
                 value = service.get_knowledge(args.knowledge_id)
+            elif args.action == "get-knowledge-history":
+                value = service.get_knowledge_history(args.knowledge_id)
             elif args.action == "list-lenses":
                 value = service.list_lenses(args.query, args.limit)
             elif args.action == "read-lens":
@@ -377,14 +414,19 @@ def main(argv: list[str] | None = None, stdin: BinaryIO | None = None) -> int:
             elif args.action == "follow-provenance":
                 value = service.follow_provenance(args.resource_id)
             elif args.action == "answer":
-                value = NavigationController(
-                    service,
-                    ControllerConfig(
-                        max_steps=args.max_steps,
-                        max_results=args.max_results,
-                        max_context_chars=args.max_context_chars,
-                    ),
-                ).answer(args.question)
+                config = ControllerConfig(
+                    max_steps=args.max_steps,
+                    max_results=args.max_results,
+                    max_context_chars=args.max_context_chars,
+                )
+                if args.planner == "model":
+                    value = ModelNavigationController(
+                        service,
+                        OpenAINavigationPlannerProvider(model=args.model),
+                        config,
+                    ).answer(args.question)
+                else:
+                    value = NavigationController(service, config).answer(args.question)
             else:
                 value = PassiveSearchBaseline(service, max_results=args.max_results).answer(
                     args.question
