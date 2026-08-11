@@ -57,14 +57,14 @@ Run the real planner only by explicit selection:
 
 ```bash
 OPENAI_API_KEY=... intransient memory evaluate eval/navigation/corpus.yaml \
-  --planner model --model gpt-5.6-sol --repeats 3
+  --planner model-v1 --model gpt-5.6-sol --repeats 3
 ```
 
 Run a private labeled question set without copying workspace content into reports:
 
 ```bash
 intransient memory evaluate-workspace private-questions.yaml \
-  --workspace /path/to/workspace --planner model
+  --workspace /path/to/workspace --planner model-v1
 ```
 
 Reports remain ignored derived data. They compare passive search, deterministic

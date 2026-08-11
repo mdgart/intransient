@@ -25,12 +25,21 @@ from intransient_distill.navigation import (
     canonical_lens_count,
 )
 from intransient_distill.navigation_eval import (
+    ScriptedV2Provider,
     build_workspace,
     load_corpus,
     run_evaluation,
     write_evaluation_reports,
 )
-from intransient_distill.navigation_provider import OpenAINavigationPlannerProvider
+from intransient_distill.navigation_provider import (
+    OpenAINavigationPlannerProvider,
+    OpenAINavigationV2Provider,
+)
+from intransient_distill.navigation_v2 import (
+    NavigationControllerV2,
+    NavigationV2Config,
+    validate_navigation_action,
+)
 from intransient_distill.product_cli import main
 
 CORPUS = Path(__file__).parents[1] / "eval/navigation/corpus.yaml"
@@ -246,6 +255,17 @@ def test_navigation_dogfood_evaluation_is_reproducible_and_exposes_mixed_results
     assert result["summary"]["recommendation"] == "Revise"
     assert result["summary"]["what_should_we_build_next"] == "model-navigation-controller"
     assert result["summary"]["failure_breakdown"]["temporal-supersession-failure"] == 5
+
+
+def test_navigation_v2_oracle_uses_same_frozen_corpus_and_scores_all_cases() -> None:
+    result = run_evaluation(CORPUS, v2_provider_factory=ScriptedV2Provider)
+    metrics = result["summary"]["overall"]["model_planner_v2"]
+    assert metrics["answer_correct"] == 30
+    assert metrics["evidence_correct"] == 30
+    assert metrics["provenance_correct"] == 24
+    assert metrics["trusted_insufficiency_correct"] == 3
+    assert metrics["total_invalid_actions"] == 0
+    assert result["summary"]["recommendation_system"] == "model_planner_v2"
 
 
 def test_model_planner_is_bounded_audit_safe_and_receives_only_explicit_context(
@@ -522,6 +542,246 @@ def test_model_planner_insufficiency_and_provider_errors_fail_closed(
     assert failed["stop_reason"] == "planner-provider-error"
     assert "provider unavailable" not in json.dumps(failed)
     assert not any(failed["evidence"].values())
+
+
+def _v2_action(
+    action: str,
+    *,
+    tool: str | None = None,
+    arguments: dict | None = None,
+    knowledge_ids: list[str] | None = None,
+    source_ids: list[str] | None = None,
+    lens_ids: list[str] | None = None,
+    missing_requirements: list[str] | None = None,
+) -> dict:
+    return {
+        "action": action,
+        "tool": tool,
+        "arguments": arguments,
+        "knowledge_ids": knowledge_ids or [],
+        "source_ids": source_ids or [],
+        "lens_ids": lens_ids or [],
+        "missing_requirements": missing_requirements or [],
+    }
+
+
+def test_navigation_v2_action_protocol_is_discriminated_and_state_aware() -> None:
+    with pytest.raises(WorkspaceError, match="navigation-action-mixes-transitions"):
+        validate_navigation_action(
+            _v2_action(
+                "navigate",
+                tool="get_knowledge",
+                arguments={"knowledge_id": "decision-release-owner"},
+                knowledge_ids=["decision-release-owner"],
+            ),
+            legal_tools={"get_knowledge"},
+            observed_ids={"decision-release-owner"},
+        )
+    with pytest.raises(WorkspaceError, match="unseen-evidence-selection"):
+        validate_navigation_action(
+            _v2_action("complete", knowledge_ids=["unseen"]),
+            legal_tools=set(),
+            observed_ids=set(),
+        )
+    with pytest.raises(WorkspaceError, match="insufficient-without-missing-requirement"):
+        validate_navigation_action(
+            _v2_action("insufficient"), legal_tools=set(), observed_ids=set()
+        )
+
+
+def test_navigation_v2_recovers_once_then_generates_exact_grounded_answer(
+    navigation_workspace: Path,
+) -> None:
+    class RepairingProvider:
+        name = "repairing-fake"
+        model = None
+
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def choose_navigation_action(self, request: dict, *, schema: dict) -> dict:
+            assert schema["additionalProperties"] is False
+            self.calls += 1
+            if self.calls == 1:
+                return _v2_action(
+                    "navigate", tool="get_knowledge", arguments={"source_id": "wrong"}
+                )
+            if self.calls == 2:
+                assert request["recovery"] == {"error_code": "incompatible-tool-arguments"}
+                return _v2_action(
+                    "navigate",
+                    tool="get_knowledge",
+                    arguments={"knowledge_id": "decision-release-owner"},
+                )
+            return _v2_action("complete", knowledge_ids=["decision-release-owner"])
+
+    result = NavigationControllerV2(
+        MemoryNavigationService(navigation_workspace), RepairingProvider()
+    ).answer("Who owns the September release?")
+    assert result["answer"] == "Priya owns the September release."
+    assert result["stop_reason"] == "answer"
+    assert result["evidence"]["source_ids"] == ["discussion-management-review"]
+    assert result["invalid_action_count"] == 1
+    assert result["invalid_action_retries"] == 1
+    assert result["planner_calls"] == 3
+    assert result["answer_generator_calls"] == 0
+    assert result["evidence_package"]["selected_ids"] == ["decision-release-owner"]
+
+
+def test_navigation_v2_invalid_recovery_is_bounded(navigation_workspace: Path) -> None:
+    class InvalidProvider:
+        name = "invalid-fake"
+        model = None
+
+        def choose_navigation_action(self, request: dict, *, schema: dict) -> dict:
+            del request, schema
+            return _v2_action("complete")
+
+    result = NavigationControllerV2(
+        MemoryNavigationService(navigation_workspace),
+        InvalidProvider(),
+        NavigationV2Config(max_invalid_retries=1),
+    ).answer("Question")
+    assert result["state"] == "failed"
+    assert result["stop_reason"] == "invalid-action-recovery-exhausted"
+    assert result["planner_calls"] == 2
+    assert result["invalid_action_count"] == 2
+    assert not any(result["evidence"].values())
+
+
+def test_navigation_v2_insufficiency_cannot_be_upgraded_to_answer(
+    navigation_workspace: Path,
+) -> None:
+    class InsufficientProvider:
+        name = "insufficient-v2-fake"
+        model = None
+
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def choose_navigation_action(self, request: dict, *, schema: dict) -> dict:
+            del schema
+            self.calls += 1
+            if self.calls == 1:
+                return _v2_action(
+                    "navigate",
+                    tool="search_sources",
+                    arguments={"query": "November launch", "limit": 5},
+                )
+            source_id = request["evidence_ledger"][0]["id"]
+            return _v2_action(
+                "insufficient",
+                source_ids=[source_id],
+                missing_requirements=["confirmed launch decision"],
+            )
+
+    result = NavigationControllerV2(
+        MemoryNavigationService(navigation_workspace), InsufficientProvider()
+    ).answer("Was the November launch confirmed?")
+    assert result["state"] == "insufficient"
+    assert result["stop_reason"] == "insufficient-trusted-knowledge"
+    assert result["answer"].startswith("Insufficient trusted")
+    assert result["unresolved_requirements"] == ["confirmed launch decision"]
+    assert result["evidence"]["source_ids"] == ["discussion-source-only"]
+
+
+def test_navigation_v2_retains_multihop_and_temporal_evidence(
+    navigation_workspace: Path,
+) -> None:
+    class MultiHopProvider:
+        name = "multihop-v2-fake"
+        model = None
+
+        def __init__(self) -> None:
+            self.step = 0
+
+        def choose_navigation_action(self, request: dict, *, schema: dict) -> dict:
+            del request, schema
+            actions = [
+                _v2_action(
+                    "navigate",
+                    tool="get_knowledge",
+                    arguments={"knowledge_id": "decision-alpha-queue"},
+                ),
+                _v2_action(
+                    "navigate",
+                    tool="get_knowledge",
+                    arguments={"knowledge_id": "discussion-alpha-overload-validation"},
+                ),
+                _v2_action(
+                    "navigate",
+                    tool="get_knowledge_history",
+                    arguments={"knowledge_id": "spec-alpha-retry-current"},
+                ),
+                _v2_action(
+                    "complete",
+                    knowledge_ids=[
+                        "decision-alpha-queue",
+                        "discussion-alpha-overload-validation",
+                        "spec-alpha-retry-current",
+                        "spec-alpha-retry-original",
+                    ],
+                ),
+            ]
+            action = actions[self.step]
+            self.step += 1
+            return action
+
+    result = NavigationControllerV2(
+        MemoryNavigationService(navigation_workspace), MultiHopProvider()
+    ).answer("How was the queue validated and how did retry policy change?")
+    assert result["stop_reason"] == "answer"
+    assert "queue backpressure kept billing responsive" in result["answer"]
+    assert "five attempts with exponential backoff" in result["answer"]
+    assert "three immediate attempts" in result["answer"]
+    assert set(result["evidence"]["source_ids"]) == {
+        "discussion-alpha-architecture",
+        "discussion-overload-incident",
+        "discussion-queue-revision",
+        "discussion-queue-original",
+    }
+
+
+def test_openai_navigation_v2_provider_uses_runtime_strict_schema() -> None:
+    action = _v2_action(
+        "insufficient", missing_requirements=["trusted evidence for requested claim"]
+    )
+
+    class Usage:
+        input_tokens = 19
+        output_tokens = 5
+
+    class Response:
+        output_text = json.dumps(action)
+        usage = Usage()
+
+    class Responses:
+        def __init__(self) -> None:
+            self.request: dict = {}
+
+        def create(self, **kwargs: object) -> Response:
+            self.request = kwargs
+            return Response()
+
+    class Client:
+        def __init__(self) -> None:
+            self.responses = Responses()
+
+    client = Client()
+    provider = OpenAINavigationV2Provider(model="test-model", client=client)
+    schema = {
+        "type": "object",
+        "properties": {"action": {"type": "string"}},
+        "required": ["action"],
+        "additionalProperties": False,
+    }
+    response = provider.choose_navigation_action({"phase": "navigation"}, schema=schema)
+    assert response.action == action
+    assert response.input_tokens == 19
+    assert response.output_tokens == 5
+    assert client.responses.request["store"] is False
+    assert client.responses.request["text"]["format"]["schema"] == schema
+    assert client.responses.request["text"]["format"]["strict"] is True
 
 
 def test_batch_reports_are_machine_and_human_readable(tmp_path: Path) -> None:

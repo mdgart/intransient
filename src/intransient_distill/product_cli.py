@@ -45,7 +45,12 @@ from .navigation_eval import (
     run_workspace_evaluation,
     write_evaluation_reports,
 )
-from .navigation_provider import DEFAULT_NAVIGATION_MODEL, OpenAINavigationPlannerProvider
+from .navigation_provider import (
+    DEFAULT_NAVIGATION_MODEL,
+    OpenAINavigationPlannerProvider,
+    OpenAINavigationV2Provider,
+)
+from .navigation_v2 import NavigationControllerV2, NavigationV2Config
 from .receiver import DEFAULT_RECEIVER_PORT, ReceiverError, start_receiver
 from .validation import ValidationError
 
@@ -210,7 +215,9 @@ def _parser() -> argparse.ArgumentParser:
     memory_answer.add_argument("--max-results", type=int, default=5)
     memory_answer.add_argument("--max-context-chars", type=int, default=16000)
     memory_answer.add_argument(
-        "--planner", choices=("deterministic", "model"), default="deterministic"
+        "--planner",
+        choices=("deterministic", "model", "model-v1", "model-v2"),
+        default="deterministic",
     )
     memory_answer.add_argument("--model", default=DEFAULT_NAVIGATION_MODEL)
     _workspace_argument(memory_answer)
@@ -224,7 +231,11 @@ def _parser() -> argparse.ArgumentParser:
         "--output-dir", type=Path, default=Path("eval/private/memory-navigation")
     )
     memory_evaluate.add_argument("--json", action="store_true", dest="as_json")
-    memory_evaluate.add_argument("--planner", choices=("offline", "model"), default="offline")
+    memory_evaluate.add_argument(
+        "--planner",
+        choices=("offline", "model", "model-v1", "model-v2"),
+        default="offline",
+    )
     memory_evaluate.add_argument("--model", default=DEFAULT_NAVIGATION_MODEL)
     memory_evaluate.add_argument("--repeats", type=int, default=1)
     memory_evaluate_workspace = memory.add_parser("evaluate-workspace")
@@ -234,7 +245,9 @@ def _parser() -> argparse.ArgumentParser:
     )
     _workspace_argument(memory_evaluate_workspace)
     memory_evaluate_workspace.add_argument(
-        "--planner", choices=("offline", "model"), default="offline"
+        "--planner",
+        choices=("offline", "model", "model-v1", "model-v2"),
+        default="offline",
     )
     memory_evaluate_workspace.add_argument("--model", default=DEFAULT_NAVIGATION_MODEL)
     return parser
@@ -273,12 +286,17 @@ def main(argv: list[str] | None = None, stdin: BinaryIO | None = None) -> int:
             return 0
         if args.command == "memory" and args.action == "evaluate":
             factory = None
-            if args.planner == "model":
+            v2_factory = None
+            if args.planner in {"model", "model-v1"}:
                 provider = OpenAINavigationPlannerProvider(model=args.model)
                 factory = lambda case: _reuse_provider(provider, case)  # noqa: E731
+            elif args.planner == "model-v2":
+                provider = OpenAINavigationV2Provider(model=args.model)
+                v2_factory = lambda case: _reuse_provider(provider, case)  # noqa: E731
             report = run_evaluation(
                 args.corpus,
                 real_planner_provider_factory=factory,
+                v2_provider_factory=v2_factory,
                 repeats=args.repeats,
             )
             paths = write_evaluation_reports(report, args.output_dir)
@@ -287,11 +305,18 @@ def main(argv: list[str] | None = None, stdin: BinaryIO | None = None) -> int:
         root = resolve_workspace(args.workspace)
         if args.command == "memory" and args.action == "evaluate-workspace":
             factory = None
-            if args.planner == "model":
+            v2_factory = None
+            if args.planner in {"model", "model-v1"}:
                 provider = OpenAINavigationPlannerProvider(model=args.model)
                 factory = lambda case: _reuse_provider(provider, case)  # noqa: E731
+            elif args.planner == "model-v2":
+                provider = OpenAINavigationV2Provider(model=args.model)
+                v2_factory = lambda case: _reuse_provider(provider, case)  # noqa: E731
             report = run_workspace_evaluation(
-                args.questions, root, real_planner_provider_factory=factory
+                args.questions,
+                root,
+                real_planner_provider_factory=factory,
+                v2_provider_factory=v2_factory,
             )
             paths = write_evaluation_reports(report, args.output_dir)
             _print(report if args.as_json else {"reports": paths, "summary": report["summary"]})
@@ -419,11 +444,21 @@ def main(argv: list[str] | None = None, stdin: BinaryIO | None = None) -> int:
                     max_results=args.max_results,
                     max_context_chars=args.max_context_chars,
                 )
-                if args.planner == "model":
+                if args.planner in {"model", "model-v1"}:
                     value = ModelNavigationController(
                         service,
                         OpenAINavigationPlannerProvider(model=args.model),
                         config,
+                    ).answer(args.question)
+                elif args.planner == "model-v2":
+                    value = NavigationControllerV2(
+                        service,
+                        OpenAINavigationV2Provider(model=args.model),
+                        NavigationV2Config(
+                            max_steps=args.max_steps,
+                            max_results=args.max_results,
+                            max_context_chars=args.max_context_chars,
+                        ),
                     ).answer(args.question)
                 else:
                     value = NavigationController(service, config).answer(args.question)

@@ -28,10 +28,10 @@ from .navigation import (
     ModelNavigationController,
     NavigationController,
     NavigationLimits,
-    NavigationPlannerProvider,
     PassiveSearchBaseline,
     assert_trace_is_safe,
 )
+from .navigation_v2 import NavigationControllerV2, NavigationV2Config
 
 EVALUATION_TIME = datetime(2026, 8, 7, 12, 0, tzinfo=UTC)
 BASE_SYSTEMS = ("passive_search", "deterministic_active", "model_planner_control")
@@ -134,6 +134,68 @@ class ScriptedPlannerProvider:
                 "lens_ids": expected["lens_ids"],
             },
             "stop_reason": "answer",
+        }
+
+
+class ScriptedV2Provider:
+    """Oracle-style fake for the V2 state machine; never calls a provider."""
+
+    name = "scripted-v2-fake"
+    model = None
+
+    def __init__(self, case: dict[str, Any]) -> None:
+        self.case = case
+        self.step = 0
+
+    def choose_navigation_action(
+        self, request: dict[str, Any], *, schema: dict[str, Any]
+    ) -> dict[str, Any]:
+        del schema
+        expected = _expectation(self.case)
+        if expected["allow_insufficient"]:
+            if self.step == 0:
+                self.step += 1
+                return {
+                    "action": "navigate",
+                    "tool": "search_knowledge",
+                    "arguments": {"query": request["question"], "limit": 5},
+                    "knowledge_ids": [],
+                    "source_ids": [],
+                    "lens_ids": [],
+                    "missing_requirements": [],
+                }
+            return {
+                "action": "insufficient",
+                "tool": None,
+                "arguments": None,
+                "knowledge_ids": [],
+                "source_ids": [],
+                "lens_ids": [],
+                "missing_requirements": ["required trusted evidence not found"],
+            }
+        targets = [("get_knowledge", {"knowledge_id": item}) for item in expected["knowledge_ids"]]
+        if not targets:
+            targets = [("get_source", {"source_id": item}) for item in expected["source_ids"]]
+        if self.step < len(targets):
+            tool, arguments = targets[self.step]
+            self.step += 1
+            return {
+                "action": "navigate",
+                "tool": tool,
+                "arguments": arguments,
+                "knowledge_ids": [],
+                "source_ids": [],
+                "lens_ids": [],
+                "missing_requirements": [],
+            }
+        return {
+            "action": "complete",
+            "tool": None,
+            "arguments": None,
+            "knowledge_ids": expected["knowledge_ids"],
+            "source_ids": expected["source_ids"] if not expected["knowledge_ids"] else [],
+            "lens_ids": [],
+            "missing_requirements": [],
         }
 
 
@@ -342,13 +404,19 @@ def _failure_classification(
 def _model_failure_classification(
     case: dict[str, Any], result: dict[str, Any], metrics: dict[str, Any], telemetry: dict[str, Any]
 ) -> str | None:
+    if metrics["trusted_insufficiency_correct"] is True:
+        return None
     if metrics["answer_correct"] and metrics["evidence_correct"]:
         return None
     stop = result["stop_reason"]
     expected = _expectation(case)
     if stop == "planner-provider-error":
         return "provider-error"
-    if stop in {"planner-invalid-output", "planner-invalid-citation"}:
+    if stop in {
+        "planner-invalid-output",
+        "planner-invalid-citation",
+        "invalid-action-recovery-exhausted",
+    }:
         return "invalid-model-output"
     if stop in {"step-limit", "context-budget"}:
         return "looping-or-budget-exhaustion"
@@ -428,6 +496,8 @@ def _score_result(
         "planner_output_tokens": result.get("planner_output_tokens", 0),
         "planner_latency_ms": result.get("planner_latency_ms", 0.0),
         "estimated_cost_usd": result.get("estimated_cost_usd"),
+        "invalid_action_count": result.get("invalid_action_count", 0),
+        "invalid_action_retries": result.get("invalid_action_retries", 0),
         "stop_reason": result["stop_reason"],
         "retrieved_ids": retrieved_ids,
     }
@@ -442,7 +512,9 @@ def _timed_answer(answerer: Any, question: str) -> tuple[dict[str, Any], float]:
 
 
 def _systems(cases: list[dict[str, Any]]) -> tuple[str, ...]:
-    return tuple(key for key in (*BASE_SYSTEMS, "model_planner") if key in cases[0])
+    return tuple(
+        key for key in (*BASE_SYSTEMS, "model_planner", "model_planner_v2") if key in cases[0]
+    )
 
 
 def _aggregate(cases: list[dict[str, Any]]) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -492,6 +564,8 @@ def _aggregate(cases: list[dict[str, Any]]) -> tuple[dict[str, Any], dict[str, A
                 if any(m["estimated_cost_usd"] is not None for m in metrics)
                 else None
             ),
+            "total_invalid_actions": sum(m["invalid_action_count"] for m in metrics),
+            "total_invalid_action_retries": sum(m["invalid_action_retries"] for m in metrics),
         }
 
     systems = _systems(cases)
@@ -534,6 +608,7 @@ def evaluate_workspace(
     *,
     planner_provider_factory: Any | None = ScriptedPlannerProvider,
     real_planner_provider_factory: Any | None = None,
+    v2_provider_factory: Any | None = None,
 ) -> dict[str, Any]:
     limits = NavigationLimits(max_results=5, max_excerpt_chars=2000)
     service = MemoryNavigationService(root, limits=limits)
@@ -547,15 +622,22 @@ def evaluate_workspace(
             "deterministic_active": NavigationController(service, config),
         }
         if planner_provider_factory is not None:
-            provider: NavigationPlannerProvider = planner_provider_factory(case)
-            answerers["model_planner_control"] = ModelNavigationController(
-                service, provider, config
+            answerers["model_planner_control"] = NavigationControllerV2(
+                service,
+                ScriptedV2Provider(case),
+                NavigationV2Config(max_steps=5, max_results=5, max_context_chars=16000),
             )
         else:
             answerers["model_planner_control"] = NavigationController(service, config)
         if real_planner_provider_factory is not None:
             answerers["model_planner"] = ModelNavigationController(
                 service, real_planner_provider_factory(case), config
+            )
+        if v2_provider_factory is not None:
+            answerers["model_planner_v2"] = NavigationControllerV2(
+                service,
+                v2_provider_factory(case),
+                NavigationV2Config(max_steps=5, max_results=5, max_context_chars=16000),
             )
 
         evaluated: dict[str, Any] = {}
@@ -568,7 +650,7 @@ def evaluate_workspace(
             if system == "deterministic_active" and failure:
                 failures[failure] += 1
             model_failure = None
-            if system == "model_planner":
+            if system in {"model_planner", "model_planner_v2"}:
                 model_failure = _model_failure_classification(case, result, metrics, telemetry)
                 if model_failure:
                     model_failures[model_failure] += 1
@@ -589,7 +671,13 @@ def evaluate_workspace(
         )
 
     overall, by_category = _aggregate(cases)
-    decision_system = "model_planner" if "model_planner" in overall else "deterministic_active"
+    decision_system = (
+        "model_planner_v2"
+        if "model_planner_v2" in overall
+        else "model_planner"
+        if "model_planner" in overall
+        else "deterministic_active"
+    )
     trust = overall[decision_system]["trusted_insufficiency_correct"]
     trust_applicable = overall[decision_system]["trusted_insufficiency_applicable"]
     unsupported = overall[decision_system]["mean_unsupported_claim_rate"]
@@ -611,7 +699,9 @@ def evaluate_workspace(
         recommendation = "Proceed"
     else:
         recommendation = "Revise"
-    selected_failures = model_failures if decision_system == "model_planner" else failures
+    selected_failures = (
+        model_failures if decision_system in {"model_planner", "model_planner_v2"} else failures
+    )
     dominant = selected_failures.most_common(1)[0][0] if selected_failures else "none-observed"
     next_map = {
         "retrieval-failure": "hybrid-search-spike",
@@ -644,8 +734,9 @@ def evaluate_workspace(
             "not evidence of live model planning quality"
         ),
         "provider_or_model_calls": sum(
-            case.get("model_planner", {}).get("result", {}).get("planner_calls", 0)
+            case.get(system, {}).get("result", {}).get("planner_calls", 0)
             for case in cases
+            for system in ("model_planner", "model_planner_v2")
         ),
         "token_usage": (
             "provider-reported for model planner; estimated from retrieved UTF-8 "
@@ -659,6 +750,14 @@ def evaluate_workspace(
             "provider": first_result.get("planner_provider"),
             "model": first_result.get("planner_model"),
             "prompt_version": "navigation-planner-v1",
+        }
+    if "model_planner_v2" in cases[0]:
+        first_result = cases[0]["model_planner_v2"]["result"]
+        methodology["model_planner_v2"] = {
+            "controller": "two-phase bounded navigation and deterministic grounding",
+            "provider": first_result.get("planner_provider"),
+            "model": first_result.get("planner_model"),
+            "prompt_version": "navigation-controller-v2",
         }
     return {
         "format_version": 2,
@@ -685,6 +784,7 @@ def run_evaluation(
     workspace_path: Path | None = None,
     *,
     real_planner_provider_factory: Any | None = None,
+    v2_provider_factory: Any | None = None,
     repeats: int = 1,
 ) -> dict[str, Any]:
     if not 1 <= repeats <= 20:
@@ -696,6 +796,7 @@ def run_evaluation(
             run_evaluation(
                 corpus_path,
                 real_planner_provider_factory=real_planner_provider_factory,
+                v2_provider_factory=v2_provider_factory,
                 repeats=1,
             )
             for _ in range(repeats)
@@ -703,9 +804,17 @@ def run_evaluation(
         report = reports[0]
         report["repeat_count"] = repeats
         report["repeat_summaries"] = [item["summary"] for item in reports]
-        if "model_planner" in report["summary"]["overall"]:
-            model_rows = [item["summary"]["overall"]["model_planner"] for item in reports]
-            report["summary"]["repeated_model_planner"] = {
+        repeated_system = next(
+            (
+                system
+                for system in ("model_planner_v2", "model_planner")
+                if system in report["summary"]["overall"]
+            ),
+            None,
+        )
+        if repeated_system is not None:
+            model_rows = [item["summary"]["overall"][repeated_system] for item in reports]
+            report["summary"][f"repeated_{repeated_system}"] = {
                 "runs": repeats,
                 "mean_answer_correct": round(
                     sum(item["answer_correct"] for item in model_rows) / repeats, 3
@@ -727,13 +836,19 @@ def run_evaluation(
     if workspace_path is not None:
         build_workspace(corpus, workspace_path)
         return evaluate_workspace(
-            corpus, workspace_path, real_planner_provider_factory=real_planner_provider_factory
+            corpus,
+            workspace_path,
+            real_planner_provider_factory=real_planner_provider_factory,
+            v2_provider_factory=v2_provider_factory,
         )
     with tempfile.TemporaryDirectory(prefix="intransient-navigation-eval-") as temporary:
         root = Path(temporary) / "workspace"
         build_workspace(corpus, root)
         return evaluate_workspace(
-            corpus, root, real_planner_provider_factory=real_planner_provider_factory
+            corpus,
+            root,
+            real_planner_provider_factory=real_planner_provider_factory,
+            v2_provider_factory=v2_provider_factory,
         )
 
 
@@ -742,6 +857,7 @@ def run_workspace_evaluation(
     workspace_path: Path,
     *,
     real_planner_provider_factory: Any | None = None,
+    v2_provider_factory: Any | None = None,
 ) -> dict[str, Any]:
     """Evaluate private pre-labeled questions without copying workspace data."""
     question_set = load_corpus(question_path, require_workspace=False)
@@ -750,6 +866,7 @@ def run_workspace_evaluation(
         workspace_path,
         planner_provider_factory=ScriptedPlannerProvider,
         real_planner_provider_factory=real_planner_provider_factory,
+        v2_provider_factory=v2_provider_factory,
     )
 
 
@@ -771,6 +888,7 @@ def render_markdown_report(report: dict[str, Any]) -> str:
         "deterministic_active": "Deterministic",
         "model_planner_control": "Model-planner control",
         "model_planner": "Real model planner",
+        "model_planner_v2": "Real model planner V2",
     }
     for category, systems in report["by_category"].items():
         for system in systems:

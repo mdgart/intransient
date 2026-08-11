@@ -48,6 +48,8 @@ navigation controller over the existing dogfood.
   challenge set, planner boundary, category results, and revised decision
 - [Model Navigation Controller](docs/MODEL_NAVIGATION_CONTROLLER.md): real
   structured-output planning, history navigation, and fail-closed evaluation
+- [Navigation Controller v2](docs/NAVIGATION_CONTROLLER_V2.md): constrained
+  state machine, explicit insufficiency, and grounded answer boundary
 - [Seed corpus](eval/corpus/001-planning-exchange.md): initial smoke-test input
 - [Ground truth](eval/ground-truth/001-planning-exchange.yaml): labels written
   independently of a distiller output
@@ -58,9 +60,8 @@ Distillation spike: passed with caveats.
 
 Current baseline: `distillation-v2` with schema v1.
 
-Current phase: compare passive search, deterministic active navigation, a real
-tool-capable model planner, and the deterministic fake control before changing
-retrieval or the Knowledge Lens format.
+Current phase: evaluate Navigation Controller v2 against the frozen 30-case
+baseline before changing retrieval or the Knowledge Lens format.
 
 The established product path is:
 
@@ -154,8 +155,13 @@ answered 18/30 and improved applicable provenance from 0/24 to 15/24. However,
 the deterministic controller failed all three trusted-insufficiency cases and
 all three multi-hop cases. A provider-neutral model-planner boundary is covered
 by a deterministic fake; its perfect control result is not a live-model result.
-The evidence supports **Revise** and a focused `model-navigation-controller`
-milestone. See the [dogfood report](docs/MEMORY_NAVIGATION_DOGFOOD.md).
+The V1 real planner later scored 11/30, with 10/24 provenance, 0/3 trusted
+insufficiency, 128 provider calls, and unacceptable latency. Navigation
+Controller v2 now separates bounded navigation/evidence selection from
+deterministic grounded rendering and adds one bounded invalid-action repair.
+Its offline oracle passes 30/30; live V2 evaluation remains pending API credits.
+See the [dogfood report](docs/MEMORY_NAVIGATION_DOGFOOD.md) and
+[V2 design](docs/NAVIGATION_CONTROLLER_V2.md).
 
 Install the checkout and initialize a workspace:
 
@@ -295,7 +301,7 @@ Explicitly enable the real provider-backed fourth strategy:
 
 ```sh
 intransient memory evaluate eval/navigation/corpus.yaml \
-  --planner model --model gpt-5.6-sol
+  --planner model-v2 --model gpt-5.6-sol
 ```
 
 Run the same scoring framework against a private local workspace without
