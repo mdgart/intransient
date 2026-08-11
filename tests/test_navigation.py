@@ -18,12 +18,18 @@ from intransient_distill.mvp import (
 from intransient_distill.navigation import (
     ControllerConfig,
     MemoryNavigationService,
+    ModelNavigationController,
     NavigationController,
     NavigationLimits,
     assert_trace_is_safe,
     canonical_lens_count,
 )
-from intransient_distill.navigation_eval import build_workspace, load_corpus, run_evaluation
+from intransient_distill.navigation_eval import (
+    build_workspace,
+    load_corpus,
+    run_evaluation,
+    write_evaluation_reports,
+)
 from intransient_distill.product_cli import main
 
 CORPUS = Path(__file__).parents[1] / "eval/navigation/corpus.yaml"
@@ -40,17 +46,21 @@ def test_lens_is_canonical_searchable_and_contains_confirmed_knowledge_only(
     navigation_workspace: Path,
 ) -> None:
     service = MemoryNavigationService(navigation_workspace)
-
-    lenses = service.list_lenses("Project Aurora release strategy")
-    lens = service.read_lens("lens-aurora-release-strategy")
+    lenses = service.list_lenses("Project Alpha architecture release")
+    lens = service.read_lens("lens-project-alpha")
 
     assert lenses[0]["resource_type"] == "lens"
-    assert lenses[0]["id"] == "lens-aurora-release-strategy"
-    assert lens["pinned_knowledge_ids"] == ["spec-aurora-pilot", "spec-aurora-rollback"]
+    assert lenses[0]["id"] == "lens-project-alpha"
+    assert lens["pinned_knowledge_ids"] == [
+        "decision-alpha-queue",
+        "spec-alpha-retry-current",
+        "spec-alpha-pilot",
+        "spec-alpha-rollback",
+    ]
     assert all(item["state"] == "confirmed" for item in lens["knowledge"])
     assert all(item["resource_type"] == "confirmed-knowledge" for item in lens["knowledge"])
     assert show_lens(navigation_workspace, lens["id"])["created_by"] == "human"
-    assert canonical_lens_count(navigation_workspace) == 1
+    assert canonical_lens_count(navigation_workspace) == 8
 
 
 def test_pending_rejected_and_nonexistent_records_never_become_trusted_context(
@@ -75,7 +85,7 @@ def test_pending_rejected_and_nonexistent_records_never_become_trusted_context(
 def test_lens_provenance_cannot_reference_missing_canonical_resources(
     navigation_workspace: Path,
 ) -> None:
-    path = navigation_workspace / "lenses/lens-aurora-release-strategy.yaml"
+    path = navigation_workspace / "lenses/lens-project-alpha.yaml"
     value = yaml.safe_load(path.read_text(encoding="utf-8"))
     value["source_ids"] = ["discussion-missing"]
     path.write_text(yaml.safe_dump(value, sort_keys=False), encoding="utf-8")
@@ -89,10 +99,10 @@ def test_index_deletion_and_rebuild_preserve_all_navigation_results(
 ) -> None:
     service = MemoryNavigationService(navigation_workspace)
     before = {
-        "sources": service.search_sources("Aurora pilot"),
+        "sources": service.search_sources("Alpha pilot"),
         "knowledge": service.search_knowledge("pilot teams"),
-        "lenses": service.list_lenses("Aurora release"),
-        "provenance": service.follow_provenance("spec-aurora-pilot"),
+        "lenses": service.list_lenses("Alpha release"),
+        "provenance": service.follow_provenance("spec-alpha-pilot"),
     }
 
     (navigation_workspace / ".cache/index.sqlite").unlink()
@@ -100,10 +110,10 @@ def test_index_deletion_and_rebuild_preserve_all_navigation_results(
 
     after_service = MemoryNavigationService(navigation_workspace)
     after = {
-        "sources": after_service.search_sources("Aurora pilot"),
+        "sources": after_service.search_sources("Alpha pilot"),
         "knowledge": after_service.search_knowledge("pilot teams"),
-        "lenses": after_service.list_lenses("Aurora release"),
-        "provenance": after_service.follow_provenance("spec-aurora-pilot"),
+        "lenses": after_service.list_lenses("Alpha release"),
+        "provenance": after_service.follow_provenance("spec-alpha-pilot"),
     }
     assert after == before
 
@@ -120,7 +130,6 @@ def test_lazy_index_migration_adds_navigation_tables(navigation_workspace: Path)
         )
 
     assert MemoryNavigationService(navigation_workspace).list_lenses()
-
     with sqlite3.connect(index) as connection:
         tables = {
             row[0]
@@ -138,9 +147,7 @@ def test_duplicate_source_blob_keeps_distinct_navigable_capture_identities(
         content,
         "shared.md",
         metadata=CaptureMetadata(
-            source_system="manual",
-            capture_mode="file-import",
-            title="Manual shared note",
+            source_system="manual", capture_mode="file-import", title="Manual shared note"
         ),
         capture_id="discussion-shared-manual",
     )
@@ -158,10 +165,9 @@ def test_duplicate_source_blob_keeps_distinct_navigable_capture_identities(
     )
 
     results = MemoryNavigationService(navigation_workspace).search_sources("shared sanitized")
-
     assert {item["id"] for item in results} == {first["id"], second["id"]}
     assert first["content_sha256"] == second["content_sha256"]
-    assert len(list((navigation_workspace / "sources/raw").iterdir())) == 6
+    assert len(list((navigation_workspace / "sources/raw").iterdir())) == 16
 
 
 def test_navigation_controller_enforces_step_result_and_context_limits(
@@ -187,7 +193,7 @@ def test_navigation_controller_enforces_step_result_and_context_limits(
     context_limited = NavigationController(
         limited_service,
         ControllerConfig(max_steps=5, max_results=1, max_context_chars=512),
-    ).answer("What did the captured operations note report?")
+    ).answer("What did the captured Project Alpha architecture source report?")
     assert context_limited["stop_reason"] == "context-budget"
     assert context_limited["trace"][-1]["status"] == "context-budget-exceeded"
 
@@ -213,42 +219,181 @@ def test_trace_is_audit_friendly_and_privacy_canary_can_fail(
         assert_trace_is_safe([{"chain_of_thought": "detectable canary"}])
 
 
-def test_active_navigation_evaluation_is_reproducible_and_supports_proceed(
+def test_navigation_dogfood_evaluation_is_reproducible_and_exposes_mixed_results(
     tmp_path: Path,
 ) -> None:
     result = run_evaluation(CORPUS, tmp_path / "evaluation-workspace")
 
     assert result["methodology"]["provider_or_model_calls"] == 0
-    assert result["summary"] == {
-        "case_count": 6,
-        "baseline_answer_correct": 3,
-        "active_answer_correct": 6,
-        "baseline_provenance_correct": 0,
-        "active_provenance_correct": 4,
-        "provenance_applicable_cases": 4,
-        "multi_hop_active_advantages": 2,
-        "trust_boundary_cases_pass": True,
-        "recommendation": "Proceed",
+    assert result["summary"]["case_count"] == 30
+    assert result["summary"]["category_count"] == 10
+    assert set(result["by_category"]) == {
+        "conflicting-historical",
+        "cross-lens-overlap",
+        "distractor-heavy",
+        "exact-factual",
+        "insufficient-knowledge",
+        "multi-hop",
+        "passive-should-win",
+        "provenance-heavy",
+        "temporal",
+        "topic-to-detail",
     }
-    aurora = next(case for case in result["cases"] if case["id"] == "aurora-topic-to-detail")
-    assert [event["tool"] for event in aurora["active_navigation"]["result"]["trace"]] == [
-        "list_lenses",
-        "read_lens",
-        "get_knowledge",
-        "follow_provenance",
-        "follow_provenance",
-    ]
+    assert result["summary"]["overall"]["passive_search"]["answer_correct"] == 17
+    assert result["summary"]["overall"]["deterministic_active"]["answer_correct"] == 18
+    assert result["summary"]["overall"]["model_planner_control"]["answer_correct"] == 30
+    assert result["summary"]["recommendation"] == "Revise"
+    assert result["summary"]["what_should_we_build_next"] == "model-navigation-controller"
+    assert result["summary"]["failure_breakdown"]["temporal-supersession-failure"] == 5
 
 
-def test_navigation_cli_exposes_json_tools_and_controller(
-    navigation_workspace: Path, capsys: pytest.CaptureFixture[str]
+def test_model_planner_is_bounded_audit_safe_and_receives_only_explicit_context(
+    navigation_workspace: Path,
+) -> None:
+    class FakePlanner:
+        name = "test-fake"
+
+        def __init__(self) -> None:
+            self.requests: list[dict] = []
+
+        def choose_action(self, request: dict) -> dict:
+            self.requests.append(request)
+            if not request["observations"]:
+                return {
+                    "action": "tool",
+                    "tool": "get_knowledge",
+                    "arguments": {"knowledge_id": "decision-release-owner"},
+                }
+            return {
+                "action": "finish",
+                "answer": "Priya owns the September release.",
+                "evidence": {
+                    "knowledge_ids": ["decision-release-owner"],
+                    "source_ids": ["discussion-management-review"],
+                    "lens_ids": [],
+                },
+                "stop_reason": "answer",
+            }
+
+    provider = FakePlanner()
+    result = ModelNavigationController(
+        MemoryNavigationService(navigation_workspace), provider
+    ).answer("Who owns the September release?")
+
+    assert result["answer"] == "Priya owns the September release."
+    assert result["memory_operations"] == 1
+    assert result["planner_calls"] == 2
+    assert set(provider.requests[0]) == {
+        "question",
+        "tools",
+        "observations",
+        "limits",
+        "response_contract",
+    }
+    assert "workspace" not in json.dumps(provider.requests[0]).casefold()
+    assert_trace_is_safe(result["trace"])
+
+
+def test_model_planner_rejects_reasoning_and_unobserved_citations(
+    navigation_workspace: Path,
+) -> None:
+    class ReasoningPlanner:
+        name = "bad-reasoning"
+
+        def choose_action(self, request: dict) -> dict:
+            del request
+            return {"action": "finish", "analysis": "hidden"}
+
+    with pytest.raises(WorkspaceError, match="private reasoning"):
+        ModelNavigationController(
+            MemoryNavigationService(navigation_workspace), ReasoningPlanner()
+        ).answer("Question")
+
+    class CitationPlanner:
+        name = "bad-citation"
+
+        def choose_action(self, request: dict) -> dict:
+            del request
+            return {
+                "action": "finish",
+                "answer": "Unsupported",
+                "evidence": {
+                    "knowledge_ids": ["decision-release-owner"],
+                    "source_ids": [],
+                    "lens_ids": [],
+                },
+                "stop_reason": "answer",
+            }
+
+    with pytest.raises(WorkspaceError, match="did not observe"):
+        ModelNavigationController(
+            MemoryNavigationService(navigation_workspace), CitationPlanner()
+        ).answer("Question")
+
+
+def test_model_planner_enforces_step_and_context_limits(navigation_workspace: Path) -> None:
+    class RepeatingPlanner:
+        name = "repeating-fake"
+
+        def choose_action(self, request: dict) -> dict:
+            del request
+            return {
+                "action": "tool",
+                "tool": "list_lenses",
+                "arguments": {"query": "Alpha", "limit": 1},
+            }
+
+    step_result = ModelNavigationController(
+        MemoryNavigationService(navigation_workspace),
+        RepeatingPlanner(),
+        ControllerConfig(max_steps=1, max_results=1, max_context_chars=16000),
+    ).answer("Question")
+    assert step_result["stop_reason"] == "step-limit"
+    assert step_result["memory_operations"] == 1
+
+    class SourcePlanner:
+        name = "source-fake"
+
+        def choose_action(self, request: dict) -> dict:
+            del request
+            return {
+                "action": "tool",
+                "tool": "get_source",
+                "arguments": {"source_id": "discussion-alpha-architecture"},
+            }
+
+    context_result = ModelNavigationController(
+        MemoryNavigationService(navigation_workspace),
+        SourcePlanner(),
+        ControllerConfig(max_steps=5, max_results=1, max_context_chars=512),
+    ).answer("Question")
+    assert context_result["stop_reason"] == "context-budget"
+    assert context_result["trace"][-1]["status"] == "context-budget-exceeded"
+
+
+def test_batch_reports_are_machine_and_human_readable(tmp_path: Path) -> None:
+    report = run_evaluation(CORPUS)
+    paths = write_evaluation_reports(report, tmp_path / "reports")
+
+    assert (
+        json.loads(Path(paths["json"]).read_text(encoding="utf-8"))["summary"] == report["summary"]
+    )
+    markdown = Path(paths["markdown"]).read_text(encoding="utf-8")
+    assert "| Category | Strategy | Answer | Evidence | Provenance |" in markdown
+    assert "## Recommendation\n\nRevise" in markdown
+
+
+def test_navigation_cli_exposes_json_tools_controller_and_batch_reports(
+    navigation_workspace: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     assert (
         main(
             [
                 "memory",
                 "read-lens",
-                "lens-aurora-release-strategy",
+                "lens-project-alpha",
                 "--workspace",
                 str(navigation_workspace),
                 "--json",
@@ -263,7 +408,7 @@ def test_navigation_cli_exposes_json_tools_and_controller(
             [
                 "memory",
                 "answer",
-                "What is the Project Aurora release strategy?",
+                "What is the Project Alpha release strategy?",
                 "--workspace",
                 str(navigation_workspace),
                 "--json",
@@ -272,4 +417,61 @@ def test_navigation_cli_exposes_json_tools_and_controller(
         == 0
     )
     answer = json.loads(capsys.readouterr().out)
-    assert answer["evidence"]["lens_ids"] == ["lens-aurora-release-strategy"]
+    assert answer["evidence"]["lens_ids"] == ["lens-project-alpha"]
+
+    output = tmp_path / "batch"
+    assert main(["memory", "evaluate", str(CORPUS), "--output-dir", str(output)]) == 0
+    payload = yaml.safe_load(capsys.readouterr().out)
+    assert Path(payload["reports"]["json"]).exists()
+    assert Path(payload["reports"]["markdown"]).exists()
+
+
+def test_private_workspace_evaluation_uses_labels_without_exporting_workspace_path(
+    navigation_workspace: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    questions = tmp_path / "private-questions.yaml"
+    questions.write_text(
+        yaml.safe_dump(
+            {
+                "format_version": 1,
+                "questions": [
+                    {
+                        "id": "private-owner",
+                        "category": "exact-factual",
+                        "question": "Who owns the September release?",
+                        "expected": {
+                            "knowledge_ids": ["decision-release-owner"],
+                            "source_ids": ["discussion-management-review"],
+                            "lens_ids": [],
+                            "required_points": ["Priya owns the September release"],
+                            "allow_insufficient": False,
+                        },
+                    }
+                ],
+            },
+            sort_keys=False,
+        ),
+        encoding="utf-8",
+    )
+    output = tmp_path / "private-reports"
+
+    assert (
+        main(
+            [
+                "memory",
+                "evaluate-workspace",
+                str(questions),
+                "--workspace",
+                str(navigation_workspace),
+                "--output-dir",
+                str(output),
+            ]
+        )
+        == 0
+    )
+    payload = yaml.safe_load(capsys.readouterr().out)
+    report_text = Path(payload["reports"]["json"]).read_text(encoding="utf-8")
+    assert str(navigation_workspace) not in report_text
+    assert '"case_count": 1' in report_text

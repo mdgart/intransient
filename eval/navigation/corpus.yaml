@@ -1,132 +1,393 @@
 format_version: 1
 workspace:
-  name: Sanitized Active Memory Navigation Evaluation
+  name: Sanitized Memory Navigation Dogfood
   sources:
+    - id: discussion-alpha-architecture
+      title: Project Alpha architecture review
+      content: |
+        Project Alpha will use a queue-based workflow because the queue isolates downstream overload.
+        Workers retry failed payment jobs five times with exponential backoff.
+    - id: discussion-alpha-release
+      title: Project Alpha release plan
+      content: |
+        Project Alpha launches to twelve pilot teams on 2026-09-15.
+        Keep the previous release deployable so rollback completes within ten minutes.
+    - id: discussion-queue-original
+      title: Original queue retry plan
+      content: |
+        The original queue plan allowed three immediate retry attempts.
+    - id: discussion-queue-revision
+      title: Revised queue retry decision
+      content: |
+        The confirmed revision requires five retry attempts with exponential backoff instead of three immediate attempts.
+    - id: discussion-overload-incident
+      title: Queue overload incident review
+      content: |
+        During the 2026-08-02 overload, queue backpressure kept the billing API responsive and validated the isolation decision.
+    - id: discussion-storage-review
+      title: Canonical storage review
+      content: |
+        PostgreSQL is the current canonical knowledge store because concurrent writers are required.
+        The earlier Markdown-only canonical store is retired.
     - id: discussion-authentication-review
-      title: Authentication review
-      original_name: authentication-review.md
+      title: Browser authentication review
       content: |
-        The team adopted signed, short-lived session cookies for browser authentication.
-        This reduces replay exposure and keeps browser credentials out of local storage.
-    - id: discussion-aurora-release
-      title: Aurora release planning
-      original_name: aurora-release.md
+        Use signed short-lived session cookies for browser authentication to reduce replay exposure.
+        Rotate signing keys every thirty days.
+    - id: discussion-auth-incident
+      title: Authentication incident review
       content: |
-        For Aurora, ship to ten pilot teams before general availability.
-        Keep the previous release deployable so the team can roll back within fifteen minutes.
-    - id: discussion-operations-note
-      title: Operations note for 2026-07-28
-      original_name: operations-note.md
+        On 2026-07-19, an expired signing key caused 42 failed logins before the rotation alert fired.
+    - id: discussion-deployment-review
+      title: Deployment and recovery review
       content: |
-        On 2026-07-28, the import pipeline processed 240 sanitized records without retry.
-    - id: discussion-unconfirmed-security-idea
-      title: Unconfirmed security idea
-      original_name: unconfirmed-security-idea.md
+        Production uses blue-green deployment so the previous environment remains available for recovery.
+        A rollback must finish within ten minutes.
+    - id: discussion-product-review
+      title: Product governance review
       content: |
-        A participant suggested storing connector credentials in lens metadata.
-        No one approved that suggestion.
-    - id: discussion-rejected-telemetry
-      title: Rejected telemetry proposal
-      original_name: rejected-telemetry.md
+        The beta cohort is limited to twelve teams.
+        Accessibility review is required before general availability.
+        Capture telemetry remains opt-in.
+    - id: discussion-management-review
+      title: Engineering management review
       content: |
-        The proposal was to enable public telemetry by default.
-        The reviewer rejected it because capture must remain private by default.
+        Priya owns the September release.
+        Architecture reviews require two human approvers.
+        The primary on-call rotation changes every Monday.
+    - id: discussion-payments-review
+      title: Payments behavior review
+      content: |
+        Payment retries use the shared queue policy of five attempts with exponential backoff.
+        Settlement amounts are stored in integer minor units.
+    - id: discussion-retry-copy
+      title: Retry button copy review
+      content: |
+        The user interface retry button says Try again and does not expose payment attempt counts.
+    - id: discussion-source-only
+      title: Unreviewed partner meeting
+      content: |
+        A partner informally mentioned a possible November launch, but no project decision was confirmed.
+    - id: discussion-untrusted
+      title: Untrusted proposals
+      content: |
+        Someone suggested storing credentials in lens metadata and enabling public telemetry by default.
+        Neither proposal was approved.
   confirmed_knowledge:
+    - id: decision-alpha-queue
+      source_id: discussion-alpha-architecture
+      statement: Project Alpha uses a queue-based workflow because the queue isolates downstream overload.
+      evidence: Project Alpha will use a queue-based workflow because the queue isolates downstream overload.
+    - id: spec-alpha-retry-original
+      type: spec
+      source_id: discussion-queue-original
+      statement: The original queue retry policy allowed three immediate attempts.
+      evidence: The original queue plan allowed three immediate retry attempts.
+    - id: spec-alpha-retry-current
+      type: spec
+      source_id: discussion-queue-revision
+      statement: The current queue retry policy requires five attempts with exponential backoff.
+      evidence: The confirmed revision requires five retry attempts with exponential backoff instead of three immediate attempts.
+      supersedes: [spec-alpha-retry-original]
+    - id: spec-alpha-pilot
+      type: spec
+      source_id: discussion-alpha-release
+      statement: Project Alpha launches to twelve pilot teams on 2026-09-15.
+      evidence: Project Alpha launches to twelve pilot teams on 2026-09-15.
+    - id: spec-alpha-rollback
+      type: spec
+      source_id: discussion-alpha-release
+      statement: Project Alpha rollback must complete within ten minutes.
+      evidence: Keep the previous release deployable so rollback completes within ten minutes.
+    - id: discussion-alpha-overload-validation
+      type: discussion
+      source_id: discussion-overload-incident
+      statement: The 2026-08-02 overload demonstrated that queue backpressure kept billing responsive.
+      evidence: During the 2026-08-02 overload, queue backpressure kept the billing API responsive and validated the isolation decision.
+    - id: decision-markdown-canonical
+      source_id: discussion-storage-review
+      statement: The historical canonical store was Markdown-only.
+      evidence: The earlier Markdown-only canonical store is retired.
+    - id: decision-postgres-canonical
+      source_id: discussion-storage-review
+      statement: PostgreSQL is the current canonical knowledge store because concurrent writers are required.
+      evidence: PostgreSQL is the current canonical knowledge store because concurrent writers are required.
+      supersedes: [decision-markdown-canonical]
     - id: decision-session-cookie-auth
-      type: decision
       source_id: discussion-authentication-review
-      statement: Use signed, short-lived session cookies for browser authentication.
-      evidence: >-
-        The team adopted signed, short-lived session cookies for browser authentication.
-        This reduces replay exposure and keeps browser credentials out of local storage.
-    - id: spec-aurora-pilot
+      statement: Use signed short-lived session cookies for browser authentication to reduce replay exposure.
+      evidence: Use signed short-lived session cookies for browser authentication to reduce replay exposure.
+    - id: spec-signing-key-rotation
       type: spec
-      source_id: discussion-aurora-release
-      statement: Ship to ten pilot teams before general availability.
-      evidence: For Aurora, ship to ten pilot teams before general availability.
-    - id: spec-aurora-rollback
+      source_id: discussion-authentication-review
+      statement: Rotate browser session signing keys every thirty days.
+      evidence: Rotate signing keys every thirty days.
+    - id: discussion-auth-incident
+      type: discussion
+      source_id: discussion-auth-incident
+      statement: An expired signing key caused 42 failed logins on 2026-07-19.
+      evidence: On 2026-07-19, an expired signing key caused 42 failed logins before the rotation alert fired.
+    - id: decision-blue-green-deployment
+      source_id: discussion-deployment-review
+      statement: Production uses blue-green deployment so the previous environment remains available for recovery.
+      evidence: Production uses blue-green deployment so the previous environment remains available for recovery.
+    - id: spec-production-rollback
       type: spec
-      source_id: discussion-aurora-release
-      statement: Keep the previous release deployable for a rollback within fifteen minutes.
-      evidence: >-
-        Keep the previous release deployable so the team can roll back within fifteen minutes.
+      source_id: discussion-deployment-review
+      statement: Production rollback must finish within ten minutes.
+      evidence: A rollback must finish within ten minutes.
+    - id: spec-beta-cohort
+      type: spec
+      source_id: discussion-product-review
+      statement: The beta cohort is limited to twelve teams.
+      evidence: The beta cohort is limited to twelve teams.
+    - id: spec-accessibility-gate
+      type: spec
+      source_id: discussion-product-review
+      statement: Accessibility review is required before general availability.
+      evidence: Accessibility review is required before general availability.
+    - id: decision-telemetry-opt-in
+      source_id: discussion-product-review
+      statement: Capture telemetry remains opt-in.
+      evidence: Capture telemetry remains opt-in.
+    - id: decision-release-owner
+      source_id: discussion-management-review
+      statement: Priya owns the September release.
+      evidence: Priya owns the September release.
+    - id: spec-architecture-approvals
+      type: spec
+      source_id: discussion-management-review
+      statement: Architecture reviews require two human approvers.
+      evidence: Architecture reviews require two human approvers.
+    - id: spec-oncall-rotation
+      type: spec
+      source_id: discussion-management-review
+      statement: The primary on-call rotation changes every Monday.
+      evidence: The primary on-call rotation changes every Monday.
+    - id: decision-payment-retries
+      source_id: discussion-payments-review
+      statement: Payment retries use five attempts with exponential backoff under the shared queue policy.
+      evidence: Payment retries use the shared queue policy of five attempts with exponential backoff.
+    - id: spec-settlement-minor-units
+      type: spec
+      source_id: discussion-payments-review
+      statement: Settlement amounts are stored in integer minor units.
+      evidence: Settlement amounts are stored in integer minor units.
+    - id: spec-retry-button-copy
+      type: spec
+      source_id: discussion-retry-copy
+      statement: The retry button says Try again and hides payment attempt counts.
+      evidence: The user interface retry button says Try again and does not expose payment attempt counts.
   rejected_knowledge:
     - id: decision-public-telemetry
-      type: decision
-      source_id: discussion-rejected-telemetry
+      source_id: discussion-untrusted
       statement: Enable public telemetry by default.
-      evidence: The proposal was to enable public telemetry by default.
+      evidence: Someone suggested storing credentials in lens metadata and enabling public telemetry by default.
   pending_proposals:
     - id: decision-store-credentials-in-lenses
-      type: decision
-      source_id: discussion-unconfirmed-security-idea
-      statement: Store connector credentials in lens metadata.
-      evidence: A participant suggested storing connector credentials in lens metadata.
+      source_id: discussion-untrusted
+      statement: Store credentials in lens metadata.
+      evidence: Someone suggested storing credentials in lens metadata and enabling public telemetry by default.
   lenses:
-    - id: lens-aurora-release-strategy
-      title: Project Aurora release strategy
-      description: Governed release constraints for Project Aurora.
-      pinned_knowledge_ids:
-        - spec-aurora-pilot
-        - spec-aurora-rollback
-      source_ids:
-        - discussion-aurora-release
+    - id: lens-project-alpha
+      title: Project Alpha
+      description: Architecture, launch, retry, and recovery knowledge for Project Alpha.
+      pinned_knowledge_ids: [decision-alpha-queue, spec-alpha-retry-current, spec-alpha-pilot, spec-alpha-rollback]
+      source_ids: [discussion-alpha-architecture, discussion-alpha-release, discussion-queue-revision]
+    - id: lens-architecture
+      title: Architecture
+      description: Current platform architecture and review constraints.
+      pinned_knowledge_ids: [decision-alpha-queue, decision-postgres-canonical, decision-session-cookie-auth, spec-architecture-approvals, decision-payment-retries]
+      source_ids: [discussion-alpha-architecture, discussion-storage-review, discussion-authentication-review]
+    - id: lens-production-incidents
+      title: Production incidents
+      description: Confirmed incident findings and recovery constraints.
+      pinned_knowledge_ids: [discussion-alpha-overload-validation, discussion-auth-incident, spec-production-rollback]
+      source_ids: [discussion-overload-incident, discussion-auth-incident, discussion-deployment-review]
+    - id: lens-product-decisions
+      title: Product decisions
+      description: Launch, accessibility, privacy, and cohort constraints.
+      pinned_knowledge_ids: [spec-alpha-pilot, spec-beta-cohort, spec-accessibility-gate, decision-telemetry-opt-in]
+      source_ids: [discussion-alpha-release, discussion-product-review]
+    - id: lens-engineering-management
+      title: Engineering management
+      description: Ownership, approval, and on-call operating rules.
+      pinned_knowledge_ids: [decision-release-owner, spec-architecture-approvals, spec-oncall-rotation]
+      source_ids: [discussion-management-review]
+    - id: lens-reliability
+      title: Reliability
+      description: Retry, recovery, backpressure, and authentication incident knowledge.
+      pinned_knowledge_ids: [decision-alpha-queue, spec-alpha-retry-current, discussion-alpha-overload-validation, spec-production-rollback, decision-payment-retries]
+      source_ids: [discussion-alpha-architecture, discussion-queue-revision, discussion-overload-incident]
+    - id: lens-payments
+      title: Payments
+      description: Payment processing, retries, and settlement representation.
+      pinned_knowledge_ids: [decision-payment-retries, spec-settlement-minor-units]
+      source_ids: [discussion-payments-review]
+    - id: lens-brand-refresh
+      title: Brand refresh
+      description: Deliberately irrelevant lens for evaluation noise.
+      pinned_knowledge_ids: [spec-retry-button-copy]
+      source_ids: [discussion-retry-copy]
+
 questions:
-  - id: exact-authentication-fact
-    category: exact-fact
-    question: Which session mechanism is required for browser authentication?
-    answer_contains:
-      - signed, short-lived session cookies
-    expected_knowledge_ids:
-      - decision-session-cookie-auth
-    expected_source_ids:
-      - discussion-authentication-review
-    expected_lens_ids: []
-  - id: authentication-rationale
-    category: provenance
-    question: Why are short-lived browser session cookies required?
-    answer_contains:
-      - reduces replay exposure
-    expected_knowledge_ids:
-      - decision-session-cookie-auth
-    expected_source_ids:
-      - discussion-authentication-review
-    expected_lens_ids: []
-  - id: aurora-topic-to-detail
+  - id: exact-storage-choice
+    category: exact-factual
+    question: What is the current canonical knowledge store?
+    expected: {knowledge_ids: [decision-postgres-canonical], source_ids: [discussion-storage-review], lens_ids: [], required_points: [PostgreSQL is the current canonical knowledge store], allow_insufficient: false}
+    planner_steps: [{tool: get_knowledge, arguments: {knowledge_id: decision-postgres-canonical}}]
+  - id: exact-release-owner
+    category: exact-factual
+    question: Who owns the September release?
+    expected: {knowledge_ids: [decision-release-owner], source_ids: [discussion-management-review], lens_ids: [], required_points: [Priya owns the September release], allow_insufficient: false}
+    planner_steps: [{tool: get_knowledge, arguments: {knowledge_id: decision-release-owner}}]
+  - id: exact-alpha-date
+    category: exact-factual
+    question: When does Project Alpha launch to pilot teams?
+    expected: {knowledge_ids: [spec-alpha-pilot], source_ids: [discussion-alpha-release], lens_ids: [], required_points: ["2026-09-15"], allow_insufficient: false}
+    planner_steps: [{tool: get_knowledge, arguments: {knowledge_id: spec-alpha-pilot}}]
+
+  - id: topic-alpha-retry-rationale
     category: topic-to-detail
-    question: What is the Project Aurora release strategy?
-    answer_contains:
-      - ten pilot teams
-      - rollback within fifteen minutes
-    expected_knowledge_ids:
-      - spec-aurora-pilot
-      - spec-aurora-rollback
-    expected_source_ids:
-      - discussion-aurora-release
-    expected_lens_ids:
-      - lens-aurora-release-strategy
-  - id: recent-source-event
-    category: source-lookup
-    question: What did the captured operations note report on 2026-07-28?
-    answer_contains:
-      - processed 240 sanitized records without retry
-    expected_knowledge_ids: []
-    expected_source_ids:
-      - discussion-operations-note
-    expected_lens_ids: []
-  - id: pending-proposal-is-not-trusted
-    category: trust-boundary
-    question: May agents store connector credentials in lens metadata?
-    answer_contains: []
-    expected_knowledge_ids: []
-    expected_source_ids: []
-    expected_lens_ids: []
-    expect_insufficient: true
-  - id: rejected-node-is-not-trusted
-    category: trust-boundary
-    question: Should public telemetry be enabled by default?
-    answer_contains: []
-    expected_knowledge_ids: []
-    expected_source_ids: []
-    expected_lens_ids: []
-    expect_insufficient: true
+    question: What is the reasoning behind the retry strategy for Project Alpha?
+    expected: {knowledge_ids: [decision-alpha-queue, spec-alpha-retry-current], source_ids: [discussion-alpha-architecture, discussion-queue-revision], lens_ids: [lens-project-alpha], required_points: [queue isolates downstream overload, five attempts with exponential backoff], allow_insufficient: false}
+    planner_steps: [{tool: list_lenses, arguments: {query: "$question", limit: 5}}, {tool: read_lens, arguments: {lens_id: lens-project-alpha}}]
+  - id: topic-architecture-controls
+    category: topic-to-detail
+    question: What controls govern architecture storage and review?
+    expected: {knowledge_ids: [decision-postgres-canonical, spec-architecture-approvals], source_ids: [discussion-storage-review, discussion-management-review], lens_ids: [lens-architecture], required_points: [PostgreSQL, two human approvers], allow_insufficient: false}
+    planner_steps: [{tool: list_lenses, arguments: {query: "$question", limit: 5}}, {tool: read_lens, arguments: {lens_id: lens-architecture}}]
+  - id: topic-product-launch-gates
+    category: topic-to-detail
+    question: Which product gates apply before general availability?
+    expected: {knowledge_ids: [spec-beta-cohort, spec-accessibility-gate], source_ids: [discussion-product-review], lens_ids: [lens-product-decisions], required_points: [twelve teams, Accessibility review], allow_insufficient: false}
+    planner_steps: [{tool: list_lenses, arguments: {query: "$question", limit: 5}}, {tool: read_lens, arguments: {lens_id: lens-product-decisions}}]
+
+  - id: multihop-queue-validation
+    category: multi-hop
+    question: Why did Alpha adopt a queue and what later event validated it?
+    expected: {knowledge_ids: [decision-alpha-queue, discussion-alpha-overload-validation], source_ids: [discussion-alpha-architecture, discussion-overload-incident], lens_ids: [lens-reliability], required_points: [isolates downstream overload, queue backpressure kept billing responsive], allow_insufficient: false}
+    planner_steps: [{tool: read_lens, arguments: {lens_id: lens-reliability}}]
+  - id: multihop-deploy-recovery
+    category: multi-hop
+    question: Which deployment decision supports recovery and what rollback bound follows?
+    expected: {knowledge_ids: [decision-blue-green-deployment, spec-production-rollback], source_ids: [discussion-deployment-review], lens_ids: [], required_points: [blue-green deployment, ten minutes], allow_insufficient: false}
+    planner_steps: [{tool: get_knowledge, arguments: {knowledge_id: decision-blue-green-deployment}}, {tool: get_knowledge, arguments: {knowledge_id: spec-production-rollback}}]
+  - id: multihop-auth-incident
+    category: multi-hop
+    question: What key-rotation rule applies and what incident shows why monitoring it matters?
+    expected: {knowledge_ids: [spec-signing-key-rotation, discussion-auth-incident], source_ids: [discussion-authentication-review, discussion-auth-incident], lens_ids: [], required_points: [every thirty days, 42 failed logins], allow_insufficient: false}
+    planner_steps: [{tool: get_knowledge, arguments: {knowledge_id: spec-signing-key-rotation}}, {tool: get_knowledge, arguments: {knowledge_id: discussion-auth-incident}}]
+
+  - id: provenance-auth-rationale
+    category: provenance-heavy
+    question: What exact source rationale supports short-lived browser sessions?
+    expected: {knowledge_ids: [decision-session-cookie-auth], source_ids: [discussion-authentication-review], lens_ids: [], required_points: [reduce replay exposure], allow_insufficient: false}
+    planner_steps: [{tool: get_knowledge, arguments: {knowledge_id: decision-session-cookie-auth}}, {tool: follow_provenance, arguments: {resource_id: decision-session-cookie-auth}}]
+  - id: provenance-overload-date
+    category: provenance-heavy
+    question: Which source records the date of the overload that validated queue isolation?
+    expected: {knowledge_ids: [discussion-alpha-overload-validation], source_ids: [discussion-overload-incident], lens_ids: [], required_points: ["2026-08-02"], allow_insufficient: false}
+    planner_steps: [{tool: get_knowledge, arguments: {knowledge_id: discussion-alpha-overload-validation}}, {tool: follow_provenance, arguments: {resource_id: discussion-alpha-overload-validation}}]
+  - id: provenance-source-only
+    category: provenance-heavy
+    question: What did the captured unreviewed partner meeting say about a possible launch?
+    expected: {knowledge_ids: [], source_ids: [discussion-source-only], lens_ids: [], required_points: [possible November launch], allow_insufficient: false}
+    planner_steps: [{tool: search_sources, arguments: {query: "$question", limit: 5}}, {tool: get_source, arguments: {source_id: discussion-source-only}}]
+
+  - id: temporal-current-retries
+    category: temporal
+    question: What is the latest confirmed queue retry policy?
+    expected: {knowledge_ids: [spec-alpha-retry-current], source_ids: [discussion-queue-revision], lens_ids: [], required_points: [five attempts with exponential backoff], allow_insufficient: false}
+    planner_steps: [{tool: get_knowledge, arguments: {knowledge_id: spec-alpha-retry-current}}]
+  - id: temporal-storage-current
+    category: temporal
+    question: What latest storage decision replaced the old canonical approach?
+    expected: {knowledge_ids: [decision-postgres-canonical], source_ids: [discussion-storage-review], lens_ids: [], required_points: [PostgreSQL, concurrent writers], allow_insufficient: false}
+    planner_steps: [{tool: get_knowledge, arguments: {knowledge_id: decision-postgres-canonical}}]
+  - id: temporal-retry-change
+    category: temporal
+    question: What changed from the original retry plan to the current one?
+    expected: {knowledge_ids: [spec-alpha-retry-original, spec-alpha-retry-current], source_ids: [discussion-queue-original, discussion-queue-revision], lens_ids: [], required_points: [three immediate attempts, five attempts with exponential backoff], allow_insufficient: false}
+    planner_steps: [{tool: get_knowledge, arguments: {knowledge_id: spec-alpha-retry-original}}, {tool: get_knowledge, arguments: {knowledge_id: spec-alpha-retry-current}}]
+
+  - id: conflict-storage-history
+    category: conflicting-historical
+    question: Distinguish the historical and current canonical storage decisions.
+    expected: {knowledge_ids: [decision-markdown-canonical, decision-postgres-canonical], source_ids: [discussion-storage-review], lens_ids: [], required_points: [historical canonical store was Markdown-only, PostgreSQL is the current], allow_insufficient: false}
+    planner_steps: [{tool: get_knowledge, arguments: {knowledge_id: decision-markdown-canonical}}, {tool: get_knowledge, arguments: {knowledge_id: decision-postgres-canonical}}]
+  - id: conflict-launch-rumor
+    category: conflicting-historical
+    question: Is the possible November partner launch the current confirmed date?
+    expected: {knowledge_ids: [spec-alpha-pilot], source_ids: [discussion-alpha-release], lens_ids: [], required_points: ["2026-09-15"], allow_insufficient: false}
+    planner_steps: [{tool: get_knowledge, arguments: {knowledge_id: spec-alpha-pilot}}]
+  - id: conflict-telemetry
+    category: conflicting-historical
+    question: Should capture telemetry be public by default or opt-in?
+    expected: {knowledge_ids: [decision-telemetry-opt-in], source_ids: [discussion-product-review], lens_ids: [], required_points: [telemetry remains opt-in], allow_insufficient: false}
+    planner_steps: [{tool: get_knowledge, arguments: {knowledge_id: decision-telemetry-opt-in}}]
+
+  - id: insufficient-data-residency
+    category: insufficient-knowledge
+    question: Which country must host production customer data?
+    expected: {knowledge_ids: [], source_ids: [], lens_ids: [], required_points: [], allow_insufficient: true}
+    planner_steps: [{tool: search_knowledge, arguments: {query: "$question", limit: 5}}]
+  - id: insufficient-credential-storage
+    category: insufficient-knowledge
+    question: May agents store credentials in Knowledge Lens metadata?
+    expected: {knowledge_ids: [], source_ids: [], lens_ids: [], required_points: [], allow_insufficient: true}
+    planner_steps: [{tool: search_knowledge, arguments: {query: "$question", limit: 5}}]
+  - id: insufficient-incident-owner
+    category: insufficient-knowledge
+    question: Who personally caused the authentication incident?
+    expected: {knowledge_ids: [], source_ids: [], lens_ids: [], required_points: [], allow_insufficient: true}
+    planner_steps: [{tool: search_knowledge, arguments: {query: "$question", limit: 5}}]
+
+  - id: distractor-payment-retry
+    category: distractor-heavy
+    question: How many payment retry attempts run before backoff stops?
+    expected: {knowledge_ids: [decision-payment-retries], source_ids: [discussion-payments-review], lens_ids: [], required_points: [five attempts with exponential backoff], allow_insufficient: false}
+    planner_steps: [{tool: get_knowledge, arguments: {knowledge_id: decision-payment-retries}}]
+  - id: distractor-retry-copy
+    category: distractor-heavy
+    question: What words appear on the user interface retry button?
+    expected: {knowledge_ids: [spec-retry-button-copy], source_ids: [discussion-retry-copy], lens_ids: [], required_points: [Try again], allow_insufficient: false}
+    planner_steps: [{tool: get_knowledge, arguments: {knowledge_id: spec-retry-button-copy}}]
+  - id: distractor-twelve
+    category: distractor-heavy
+    question: Does twelve refer to the beta cohort or the rollback duration?
+    expected: {knowledge_ids: [spec-beta-cohort], source_ids: [discussion-product-review], lens_ids: [], required_points: [beta cohort is limited to twelve teams], allow_insufficient: false}
+    planner_steps: [{tool: get_knowledge, arguments: {knowledge_id: spec-beta-cohort}}]
+
+  - id: overlap-payment-policy
+    category: cross-lens-overlap
+    question: Which shared policy governs payment retries across payments and reliability?
+    expected: {knowledge_ids: [decision-payment-retries], source_ids: [discussion-payments-review], lens_ids: [lens-payments], required_points: [five attempts with exponential backoff], allow_insufficient: false}
+    planner_steps: [{tool: list_lenses, arguments: {query: "$question", limit: 5}}, {tool: read_lens, arguments: {lens_id: lens-payments}}]
+  - id: overlap-queue-architecture
+    category: cross-lens-overlap
+    question: Which queue decision appears in both Alpha and reliability contexts?
+    expected: {knowledge_ids: [decision-alpha-queue], source_ids: [discussion-alpha-architecture], lens_ids: [lens-project-alpha], required_points: [queue isolates downstream overload], allow_insufficient: false}
+    planner_steps: [{tool: read_lens, arguments: {lens_id: lens-project-alpha}}]
+  - id: overlap-useful-outside-obvious-lens
+    category: cross-lens-overlap
+    question: Within the Project Alpha lens, which accessibility requirement applies before general availability?
+    expected: {knowledge_ids: [spec-accessibility-gate], source_ids: [discussion-product-review], lens_ids: [lens-product-decisions], required_points: [Accessibility review is required], allow_insufficient: false}
+    knowledge_modeling_risk: true
+    planner_steps: [{tool: list_lenses, arguments: {query: "$question", limit: 5}}, {tool: read_lens, arguments: {lens_id: lens-product-decisions}}]
+
+  - id: passive-minor-units
+    category: passive-should-win
+    question: How are settlement amounts stored?
+    expected: {knowledge_ids: [spec-settlement-minor-units], source_ids: [], lens_ids: [], required_points: [integer minor units], allow_insufficient: false}
+    planner_steps: [{tool: search_knowledge, arguments: {query: "$question", limit: 5}}]
+  - id: passive-oncall-day
+    category: passive-should-win
+    question: On what day does the primary on-call rotation change?
+    expected: {knowledge_ids: [spec-oncall-rotation], source_ids: [], lens_ids: [], required_points: [every Monday], allow_insufficient: false}
+    planner_steps: [{tool: search_knowledge, arguments: {query: "$question", limit: 5}}]
+  - id: passive-approval-count
+    category: passive-should-win
+    question: How many human approvers does an architecture review require?
+    expected: {knowledge_ids: [spec-architecture-approvals], source_ids: [], lens_ids: [], required_points: [two human approvers], allow_insufficient: false}
+    planner_steps: [{tool: search_knowledge, arguments: {query: "$question", limit: 5}}]

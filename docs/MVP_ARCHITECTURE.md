@@ -63,6 +63,11 @@ This navigation path cannot confirm proposals or mutate confirmed knowledge.
   and provenance operations behind a provider-neutral internal boundary.
 - `NavigationController` is a deterministic five-step experimental planner;
   `PassiveSearchBaseline` is its one-search comparison control.
+- `ModelNavigationController` is an optional, provider-neutral, bounded planner
+  loop over the same read-only tools. Committed tests use a deterministic fake
+  provider and do not make a model call.
+- The memory dogfood harness runs labeled cases in batch and emits disposable
+  JSON and Markdown reports, including per-category metrics and lens telemetry.
 
 Live proposal generation reuses `distillation-v2`, schema v1, canonical
 document locators, the existing provider protocol, and fail-closed validation.

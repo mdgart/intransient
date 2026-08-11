@@ -39,7 +39,11 @@ from .navigation import (
     NavigationLimits,
     PassiveSearchBaseline,
 )
-from .navigation_eval import run_evaluation
+from .navigation_eval import (
+    run_evaluation,
+    run_workspace_evaluation,
+    write_evaluation_reports,
+)
 from .receiver import DEFAULT_RECEIVER_PORT, ReceiverError, start_receiver
 from .validation import ValidationError
 
@@ -202,7 +206,16 @@ def _parser() -> argparse.ArgumentParser:
     _workspace_argument(memory_baseline)
     memory_evaluate = memory.add_parser("evaluate")
     memory_evaluate.add_argument("corpus", type=Path)
+    memory_evaluate.add_argument(
+        "--output-dir", type=Path, default=Path("eval/private/memory-navigation")
+    )
     memory_evaluate.add_argument("--json", action="store_true", dest="as_json")
+    memory_evaluate_workspace = memory.add_parser("evaluate-workspace")
+    memory_evaluate_workspace.add_argument("questions", type=Path)
+    memory_evaluate_workspace.add_argument(
+        "--output-dir", type=Path, default=Path("eval/private/memory-navigation")
+    )
+    _workspace_argument(memory_evaluate_workspace)
     return parser
 
 
@@ -238,9 +251,16 @@ def main(argv: list[str] | None = None, stdin: BinaryIO | None = None) -> int:
             _print(initialize(args.path, args.name))
             return 0
         if args.command == "memory" and args.action == "evaluate":
-            _print(run_evaluation(args.corpus), args.as_json)
+            report = run_evaluation(args.corpus)
+            paths = write_evaluation_reports(report, args.output_dir)
+            _print(report if args.as_json else {"reports": paths, "summary": report["summary"]})
             return 0
         root = resolve_workspace(args.workspace)
+        if args.command == "memory" and args.action == "evaluate-workspace":
+            report = run_workspace_evaluation(args.questions, root)
+            paths = write_evaluation_reports(report, args.output_dir)
+            _print(report if args.as_json else {"reports": paths, "summary": report["summary"]})
+            return 0
         if args.command == "receiver":
             start_receiver(root, args.port, args.pairing_token)
             return 0
