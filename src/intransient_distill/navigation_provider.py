@@ -114,17 +114,21 @@ class OpenAINavigationV2Provider:
             raise WorkspaceError(f"cannot read navigation V2 prompt: {path}") from exc
 
     def choose_navigation_action(
-        self, request: dict[str, Any], *, schema: dict[str, Any]
+        self,
+        request: dict[str, Any],
+        *,
+        schema: dict[str, Any],
+        max_output_tokens: int | None = None,
     ) -> PlannerResponse:
         started = time.perf_counter()
-        response = self.client.responses.create(
-            model=self.model,
-            store=False,
-            input=[
+        response_arguments: dict[str, Any] = {
+            "model": self.model,
+            "store": False,
+            "input": [
                 {"role": "developer", "content": self.prompt},
                 {"role": "user", "content": json.dumps(request, ensure_ascii=False)},
             ],
-            text={
+            "text": {
                 "format": {
                     "type": "json_schema",
                     "name": "intransient_navigation_v2_action",
@@ -132,7 +136,10 @@ class OpenAINavigationV2Provider:
                     "strict": True,
                 }
             },
-        )
+        }
+        if max_output_tokens is not None:
+            response_arguments["max_output_tokens"] = max_output_tokens
+        response = self.client.responses.create(**response_arguments)
         elapsed_ms = (time.perf_counter() - started) * 1000
         output_text = getattr(response, "output_text", None)
         if not isinstance(output_text, str) or not output_text.strip():

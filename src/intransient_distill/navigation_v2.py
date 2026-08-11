@@ -4,6 +4,7 @@ import json
 from dataclasses import dataclass
 from typing import Any, Protocol
 
+from .live_budget import LiveBudgetExceeded
 from .mvp import WorkspaceError
 from .navigation import (
     PLANNER_TOOL_SCHEMAS,
@@ -297,6 +298,8 @@ class NavigationControllerV2:
                     observed_ids=set(ledger),
                 )
                 recovery_code = None
+            except LiveBudgetExceeded:
+                raise
             except NavigationActionError as exc:
                 diagnostics.append({"kind": "invalid-action", "code": exc.code})
                 if retries >= self.config.max_invalid_retries:

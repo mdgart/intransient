@@ -8,6 +8,12 @@ import pytest
 import yaml
 
 from intransient_distill.capture import CaptureMetadata
+from intransient_distill.live_budget import (
+    BudgetedNavigationV2Provider,
+    LiveBudgetExceeded,
+    LiveEvaluationBudget,
+    ModelPricing,
+)
 from intransient_distill.mvp import (
     WorkspaceError,
     create_lens,
@@ -794,6 +800,35 @@ def test_batch_reports_are_machine_and_human_readable(tmp_path: Path) -> None:
     markdown = Path(paths["markdown"]).read_text(encoding="utf-8")
     assert "| Category | Strategy | Answer | Evidence | Provenance |" in markdown
     assert "## Recommendation\n\nRevise" in markdown
+
+
+def test_live_budget_requires_approval_and_stops_before_call_limit() -> None:
+    class Provider:
+        model = "test-model"
+        prompt = "short prompt"
+        calls = 0
+
+        def choose_navigation_action(self, request, *, schema, max_output_tokens):
+            del request, schema, max_output_tokens
+            self.calls += 1
+            return type(
+                "Response",
+                (),
+                {"input_tokens": 5, "output_tokens": 2},
+            )()
+
+    budget = LiveEvaluationBudget(1, 1000, 300, 60, 1.0)
+    pricing = ModelPricing("test-model", 5.0, 30.0, "test", "official-test-source")
+    with pytest.raises(WorkspaceError, match="explicit operator approval"):
+        BudgetedNavigationV2Provider(Provider(), budget=budget, pricing=pricing, approved=False)
+
+    raw = Provider()
+    provider = BudgetedNavigationV2Provider(raw, budget=budget, pricing=pricing, approved=True)
+    provider.choose_navigation_action({}, schema={})
+    with pytest.raises(LiveBudgetExceeded, match="provider-call-limit"):
+        provider.choose_navigation_action({}, schema={})
+    assert raw.calls == 1
+    assert provider.snapshot()["provider_calls"] == 1
 
 
 def test_navigation_cli_exposes_json_tools_controller_and_batch_reports(
