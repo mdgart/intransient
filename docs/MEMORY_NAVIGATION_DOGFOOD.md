@@ -174,6 +174,10 @@ is not yet the primary recommendation because lexical retrieval was not the
 largest classified failure, although the three retrieval failures remain a
 secondary signal.
 
+The follow-on is implemented and documented in
+[Model Navigation Controller](MODEL_NAVIGATION_CONTROLLER.md). Its real-provider
+path is explicitly selected; the deterministic fake remains a contract control.
+
 ## Limitations and deferred work
 
 - The corpus is synthetic, English, and qualitative rather than statistically representative.

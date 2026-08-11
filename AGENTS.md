@@ -83,11 +83,11 @@ Do not describe planned features as implemented.
 
 ## Current milestone
 
-The current milestone is realistic memory-navigation dogfooding:
+The current milestone is real model-navigation-controller evaluation:
 
 ```text
 sanitized labeled questions + private local dogfood
-→ passive, deterministic-active, and model-planner comparisons
+→ passive, deterministic-active, real-model, and fake-control comparisons
 → per-category metrics and failure classification
 → evidence-backed next architecture decision
 ```
@@ -117,10 +117,11 @@ This milestone must not implement:
 
 The existing immutable source, capture, proposal, human-review, and confirmed-
 knowledge boundaries remain unchanged. SQLite search remains derived and
-rebuildable. The committed model-planner comparison uses a deterministic fake
-provider and is not evidence of live model quality. Dogfood evidence currently
-supports revising the navigation controller before adding hybrid retrieval or a
-new Knowledge Lens format.
+rebuildable. The deterministic fake provider remains a contract control and is
+not evidence of model quality. The real provider must be explicitly enabled,
+bounded, and schema validated. Live results remain qualitative until repeated.
+Dogfood evidence supports evaluating this controller before adding hybrid
+retrieval or a new Knowledge Lens format.
 
 A future task may explicitly advance the current milestone. When that happens,
 update this section and the relevant product documentation as part of the
