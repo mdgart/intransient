@@ -421,6 +421,39 @@ Do not add telemetry without an explicit product and privacy decision.
 * Never commit provider responses, credentials, private evaluations, or generated
   private workspaces.
 
+### Live provider expenditure guardrails
+
+Every live model-evaluation harness must fail closed unless the operator supplies
+explicit aggregate budgets for:
+
+* Maximum provider calls.
+* Maximum input tokens.
+* Maximum output tokens.
+* Maximum wall-clock duration.
+* Maximum estimated provider spend in the operator's currency.
+
+Before the first provider call, the harness must show a dry-run estimate based on
+the selected model, case count, maximum calls per case, token ceilings, and an
+explicit versioned pricing configuration. The operator must explicitly approve
+that budget for the run. General authorization to perform an evaluation is not
+approval for unbounded expenditure.
+
+During a run, accumulate calls, provider-reported token usage, elapsed time, and
+estimated spend after every response. Stop before another request when any limit
+has been reached or when the next request could exceed a hard limit. Preserve the
+partial result as an incomplete derived report with a budget stop reason; never
+present it as a completed evaluation.
+
+Provider-reported billing totals, when available, take precedence over estimates.
+When real-time billed cost is unavailable, label spend as estimated and enforce
+call and token ceilings as the authoritative safety backstops. Missing, stale, or
+unknown pricing must block a spend-limited live run rather than silently treating
+cost as zero.
+
+Use a small representative subset before authorizing a full-corpus live run.
+Do not retry billing, credit, spend-limit, or quota errors; surface the exact safe
+error code and require an external billing or budget change.
+
 ## Frozen prompt, schema, and evaluation assets
 
 Do not modify frozen prompts, schema, evaluation corpus, or ground truth as an
