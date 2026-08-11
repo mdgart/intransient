@@ -6,7 +6,8 @@ working and updates after working.
 
 The distillation spike passed with caveats, the first human-reviewed local
 workflow is implemented, and authenticated ChatGPT active-branch capture has
-passed its completeness spike. The current phase is Active Memory Navigation.
+passed its completeness spike. The current phase is realistic memory-navigation
+dogfooding.
 
 ## Current scope
 
@@ -43,6 +44,8 @@ passed its completeness spike. The current phase is Active Memory Navigation.
   concept, minimal explicit runtime, and governance principles
 - [Active Memory Navigation spike](docs/ACTIVE_MEMORY_NAVIGATION_SPIKE.md):
   architecture, passive baseline, sanitized evaluation, results, and decision
+- [Memory Navigation dogfood](docs/MEMORY_NAVIGATION_DOGFOOD.md): 30-case
+  challenge set, planner boundary, category results, and revised decision
 - [Seed corpus](eval/corpus/001-planning-exchange.md): initial smoke-test input
 - [Ground truth](eval/ground-truth/001-planning-exchange.yaml): labels written
   independently of a distiller output
@@ -53,8 +56,9 @@ Distillation spike: passed with caveats.
 
 Current baseline: `distillation-v2` with schema v1.
 
-Current phase: evaluate Active Memory Navigation over sources, confirmed
-knowledge, and explicit Knowledge Lenses.
+Current phase: evaluate navigation over a larger realistic challenge set and
+diagnose whether retrieval, planning, lenses, or confirmed knowledge is the
+dominant bottleneck.
 
 The established product path is:
 
@@ -141,6 +145,15 @@ This small synthetic result supports **Proceed** to broader dogfooding; it is no
 superiority claim and does not add reinforcement learning, embeddings, a model
 call, MCP, or provider-specific bindings. See the
 [spike report](docs/ACTIVE_MEMORY_NAVIGATION_SPIKE.md).
+
+The broader dogfood now contains 30 sanitized cases across ten categories.
+Passive search answered 17/30, while the unchanged deterministic controller
+answered 18/30 and improved applicable provenance from 0/24 to 15/24. However,
+the deterministic controller failed all three trusted-insufficiency cases and
+all three multi-hop cases. A provider-neutral model-planner boundary is covered
+by a deterministic fake; its perfect control result is not a live-model result.
+The evidence supports **Revise** and a focused `model-navigation-controller`
+milestone. See the [dogfood report](docs/MEMORY_NAVIGATION_DOGFOOD.md).
 
 Install the checkout and initialize a workspace:
 
@@ -269,14 +282,24 @@ intransient memory answer "What is the release strategy?" \
   --workspace ./my-project --json
 ```
 
-Run the offline passive-versus-active comparison:
+Run the offline three-strategy dogfood comparison and generate JSON plus
+Markdown reports under ignored `eval/private/` storage:
 
 ```sh
 intransient memory evaluate eval/navigation/corpus.yaml --json
 ```
 
-The navigation evaluation uses only sanitized synthetic data and makes no
-provider/model call.
+Run the same scoring framework against a private local workspace without
+copying its content into the repository:
+
+```sh
+intransient memory evaluate-workspace questions.yaml \
+  --workspace ~/private-intransient
+```
+
+The committed navigation evaluation uses only sanitized synthetic data and a
+deterministic fake planner. It makes no provider/model call. The fake-planner
+result validates the planner protocol; it is not a live-model quality result.
 
 Every read command also accepts `--json`. `--workspace` may be replaced by
 `INTRANSIENT_WORKSPACE`; the current directory is used only when it contains

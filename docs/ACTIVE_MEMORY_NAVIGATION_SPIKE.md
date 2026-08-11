@@ -183,6 +183,10 @@ automatic lens evolution.
 Revise this recommendation if broader cases show that the deterministic
 controller's extra context and operations do not improve grounded answers.
 
+The follow-on 30-case dogfood did revise this recommendation after exposing
+trusted-insufficiency, multi-hop, temporal, and static-lens failures. See
+[Memory Navigation Dogfood](MEMORY_NAVIGATION_DOGFOOD.md).
+
 ## Known limitations and deferred work
 
 - The corpus is small, sanitized, and synthetic.

@@ -74,31 +74,33 @@ The following foundations have been implemented:
 * Bounded provider-neutral memory navigation tools.
 * A deterministic active-navigation controller and passive-search comparison
   harness.
+* A 30-case sanitized memory-navigation dogfood corpus and batch evaluator.
+* An optional provider-neutral model-planner boundary with deterministic fake
+  provider coverage.
+* Privacy-safe evaluation against an existing local workspace.
 
 Do not describe planned features as implemented.
 
 ## Current milestone
 
-The current milestone is the Active Memory Navigation spike:
+The current milestone is realistic memory-navigation dogfooding:
 
 ```text
-immutable sources
-→ confirmed knowledge
-→ explicit Knowledge Lenses
-→ bounded navigation tools
-→ evidence-backed answer and audit trace
+sanitized labeled questions + private local dogfood
+→ passive, deterministic-active, and model-planner comparisons
+→ per-category metrics and failure classification
+→ evidence-backed next architecture decision
 ```
 
 This milestone may implement:
 
-* A minimal canonical Knowledge Lens with explicit confirmed-knowledge pins and
-  optional source references.
-* Provider-neutral source, confirmed-knowledge, lens, and provenance tools.
-* Bounded derived-index search suitable for agent use.
-* A deterministic or injectable multi-step navigation controller.
+* Larger sanitized, pre-labeled navigation corpora.
+* Evaluation-only Knowledge Lens telemetry.
+* An injectable provider-neutral tool-capable navigation planner.
 * Audit-friendly tool traces containing actions and stable IDs, not hidden
   reasoning.
-* A sanitized passive-search versus active-navigation evaluation harness.
+* Batch JSON and Markdown evaluation reports in ignored derived storage.
+* Private local-workspace evaluation without exporting workspace data.
 
 This milestone must not implement:
 
@@ -115,9 +117,10 @@ This milestone must not implement:
 
 The existing immutable source, capture, proposal, human-review, and confirmed-
 knowledge boundaries remain unchanged. SQLite search remains derived and
-rebuildable. This spike tests whether structured multi-step navigation adds
-grounding value over one passive confirmed-knowledge search; it does not claim
-to implement the NapMem system or a learned policy.
+rebuildable. The committed model-planner comparison uses a deterministic fake
+provider and is not evidence of live model quality. Dogfood evidence currently
+supports revising the navigation controller before adding hybrid retrieval or a
+new Knowledge Lens format.
 
 A future task may explicitly advance the current milestone. When that happens,
 update this section and the relevant product documentation as part of the

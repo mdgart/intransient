@@ -98,6 +98,14 @@ class SearchIndex(Protocol):
     def list_lenses(self, query: str | None, limit: int) -> list[dict[str, Any]]: ...
 
 
+class NavigationPlannerProvider(Protocol):
+    """Injectable planner boundary; implementations return actions, never reasoning."""
+
+    name: str
+
+    def choose_action(self, request: dict[str, Any]) -> dict[str, Any]: ...
+
+
 def _terms(value: str) -> list[str]:
     return [
         token.casefold()
@@ -687,6 +695,189 @@ class PassiveSearchBaseline:
             "memory_operations": 1,
             "retrieved_context_chars": context_chars,
             "estimated_context_tokens": (context_chars + 3) // 4,
+        }
+
+
+PLANNER_TOOL_SCHEMAS: tuple[dict[str, Any], ...] = (
+    {"name": "search_sources", "arguments": {"query": "string", "limit": "integer"}},
+    {"name": "get_source", "arguments": {"source_id": "string"}},
+    {"name": "search_knowledge", "arguments": {"query": "string", "limit": "integer"}},
+    {"name": "get_knowledge", "arguments": {"knowledge_id": "string"}},
+    {"name": "list_lenses", "arguments": {"query": "string|null", "limit": "integer"}},
+    {"name": "read_lens", "arguments": {"lens_id": "string"}},
+    {"name": "follow_provenance", "arguments": {"resource_id": "string"}},
+)
+
+_TOOL_ARGUMENTS: dict[str, tuple[set[str], set[str]]] = {
+    "search_sources": ({"query"}, {"limit"}),
+    "get_source": ({"source_id"}, set()),
+    "search_knowledge": ({"query"}, {"limit"}),
+    "get_knowledge": ({"knowledge_id"}, set()),
+    "list_lenses": (set(), {"query", "limit"}),
+    "read_lens": ({"lens_id"}, set()),
+    "follow_provenance": ({"resource_id"}, set()),
+}
+
+
+def _validate_planner_action(value: Any) -> dict[str, Any]:
+    if not isinstance(value, dict):
+        raise WorkspaceError("navigation planner must return an object")
+    forbidden = {"reasoning", "chain_of_thought", "analysis"} & set(value)
+    if forbidden:
+        raise WorkspaceError("navigation planner must not return private reasoning")
+    action = value.get("action")
+    if action == "finish":
+        allowed = {"action", "answer", "evidence", "stop_reason"}
+        if set(value) - allowed:
+            raise WorkspaceError("navigation planner finish contains unsupported fields")
+        if not isinstance(value.get("answer"), str):
+            raise WorkspaceError("navigation planner finish requires an answer")
+        evidence = value.get("evidence")
+        if not isinstance(evidence, dict):
+            raise WorkspaceError("navigation planner finish requires evidence")
+        for key in ("knowledge_ids", "source_ids", "lens_ids"):
+            if not isinstance(evidence.get(key), list) or not all(
+                isinstance(item, str) for item in evidence[key]
+            ):
+                raise WorkspaceError(f"navigation planner evidence requires string list {key}")
+        if value.get("stop_reason") not in {"answer", "insufficient-trusted-knowledge"}:
+            raise WorkspaceError("navigation planner returned an invalid stop reason")
+        return value
+    if action != "tool":
+        raise WorkspaceError("navigation planner action must be tool or finish")
+    if set(value) != {"action", "tool", "arguments"}:
+        raise WorkspaceError("navigation planner tool action contains unsupported fields")
+    tool = value.get("tool")
+    arguments = value.get("arguments")
+    if tool not in _TOOL_ARGUMENTS or not isinstance(arguments, dict):
+        raise WorkspaceError("navigation planner returned an invalid tool action")
+    required, optional = _TOOL_ARGUMENTS[tool]
+    if not required.issubset(arguments) or set(arguments) - required - optional:
+        raise WorkspaceError(f"navigation planner returned invalid arguments for {tool}")
+    for key, item in arguments.items():
+        if key == "limit":
+            if not isinstance(item, int):
+                raise WorkspaceError("navigation planner limits must be integers")
+        elif item is not None and not isinstance(item, str):
+            raise WorkspaceError("navigation planner identifiers and queries must be strings")
+    return value
+
+
+class ModelNavigationController:
+    """Bounded provider-neutral planner over the same read-only navigation service."""
+
+    def __init__(
+        self,
+        service: MemoryNavigationService,
+        provider: NavigationPlannerProvider,
+        config: ControllerConfig | None = None,
+    ) -> None:
+        self.service = service
+        self.provider = provider
+        self.config = config or ControllerConfig()
+
+    def answer(self, question: str) -> dict[str, Any]:
+        if not question.strip():
+            raise WorkspaceError("question is required")
+        trace: list[dict[str, Any]] = []
+        observations: list[dict[str, Any]] = []
+        observed_ids: set[str] = set()
+        context_chars = 0
+        planner_calls = 0
+
+        while True:
+            request = {
+                "question": question,
+                "tools": list(PLANNER_TOOL_SCHEMAS),
+                "observations": observations,
+                "limits": {
+                    "max_steps": self.config.max_steps,
+                    "remaining_steps": self.config.max_steps - len(trace),
+                    "max_results": self.config.max_results,
+                    "max_context_chars": self.config.max_context_chars,
+                    "remaining_context_chars": self.config.max_context_chars - context_chars,
+                },
+                "response_contract": {
+                    "tool": {"action": "tool", "tool": "name", "arguments": {}},
+                    "finish": {
+                        "action": "finish",
+                        "answer": "string",
+                        "evidence": {
+                            "knowledge_ids": [],
+                            "source_ids": [],
+                            "lens_ids": [],
+                        },
+                        "stop_reason": "answer|insufficient-trusted-knowledge",
+                    },
+                },
+            }
+            action = _validate_planner_action(self.provider.choose_action(request))
+            planner_calls += 1
+            if action["action"] == "finish":
+                cited = set().union(*(set(action["evidence"][key]) for key in action["evidence"]))
+                if not cited.issubset(observed_ids):
+                    raise WorkspaceError("navigation planner cited resources it did not observe")
+                return {
+                    "question": question,
+                    "answer": action["answer"],
+                    "evidence": action["evidence"],
+                    "trace": trace,
+                    "stop_reason": action["stop_reason"],
+                    "memory_operations": len(trace),
+                    "planner_calls": planner_calls,
+                    "retrieved_context_chars": context_chars,
+                    "estimated_context_tokens": (context_chars + 3) // 4,
+                    "planner_provider": self.provider.name,
+                }
+
+            if len(trace) >= self.config.max_steps:
+                break
+
+            arguments = dict(action["arguments"])
+            if "limit" in arguments:
+                arguments["limit"] = min(arguments["limit"], self.config.max_results)
+            result = self.service.call(action["tool"], arguments)
+            serialized = json.dumps(result, sort_keys=True, ensure_ascii=False, default=str)
+            event = {
+                "step": len(trace) + 1,
+                "tool": action["tool"],
+                "input": _trace_input(action["tool"], arguments),
+                "result_ids": _result_ids(result),
+                "result_count": len(result) if isinstance(result, list) else 1,
+                "context_chars": len(serialized),
+            }
+            if context_chars + len(serialized) > self.config.max_context_chars:
+                event["status"] = "context-budget-exceeded"
+                trace.append(event)
+                return {
+                    "question": question,
+                    "answer": "Insufficient trusted Intransient knowledge to answer this question.",
+                    "evidence": {"knowledge_ids": [], "source_ids": [], "lens_ids": []},
+                    "trace": trace,
+                    "stop_reason": "context-budget",
+                    "memory_operations": len(trace),
+                    "planner_calls": planner_calls,
+                    "retrieved_context_chars": context_chars,
+                    "estimated_context_tokens": (context_chars + 3) // 4,
+                    "planner_provider": self.provider.name,
+                }
+            event["status"] = "completed"
+            trace.append(event)
+            context_chars += len(serialized)
+            observed_ids.update(event["result_ids"])
+            observations.append({"step": event["step"], "tool": action["tool"], "result": result})
+
+        return {
+            "question": question,
+            "answer": "Insufficient trusted Intransient knowledge to answer this question.",
+            "evidence": {"knowledge_ids": [], "source_ids": [], "lens_ids": []},
+            "trace": trace,
+            "stop_reason": "step-limit",
+            "memory_operations": len(trace),
+            "planner_calls": planner_calls,
+            "retrieved_context_chars": context_chars,
+            "estimated_context_tokens": (context_chars + 3) // 4,
+            "planner_provider": self.provider.name,
         }
 
 

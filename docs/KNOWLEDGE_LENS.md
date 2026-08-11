@@ -57,3 +57,9 @@ promote anything.
 
 The initial format is intentionally narrow. Evidence from dogfooding should
 determine whether and how governed lens amendment/versioning is added.
+
+The 30-case memory-navigation dogfood found that explicit pins help orientation
+for well-named lenses, but single-lens selection and incomplete static
+membership can omit relevant confirmed knowledge held by another lens. This is
+evidence for a future governed Lens v2 experiment; it does not authorize
+automatic membership changes.
