@@ -46,6 +46,7 @@ FAILURE_CLASSES = {
     "evaluation-ambiguity",
 }
 MODEL_FAILURE_CLASSES = {
+    "provider-error",
     "retrieval-miss",
     "wrong-lens-selection",
     "failure-to-broaden-from-lens",
@@ -345,7 +346,9 @@ def _model_failure_classification(
         return None
     stop = result["stop_reason"]
     expected = _expectation(case)
-    if stop in {"planner-provider-error", "planner-invalid-output", "planner-invalid-citation"}:
+    if stop == "planner-provider-error":
+        return "provider-error"
+    if stop in {"planner-invalid-output", "planner-invalid-citation"}:
         return "invalid-model-output"
     if stop in {"step-limit", "context-budget"}:
         return "looping-or-budget-exhaustion"
@@ -631,25 +634,35 @@ def evaluate_workspace(
         "unsupported-final-answer": "revise-model-navigation-controller",
         "false-insufficiency": "revise-model-navigation-controller",
         "false-grounded-answer": "stop-model-navigation-controller",
+        "provider-error": "revise-model-navigation-controller",
     }
+    methodology = {
+        "passive_search": "one confirmed-knowledge search and extractive answer",
+        "deterministic_active": "unchanged deterministic controller; five bounded tools",
+        "model_planner_control": (
+            "provider-neutral planner loop exercised by pre-labeled deterministic fake; "
+            "not evidence of live model planning quality"
+        ),
+        "provider_or_model_calls": sum(
+            case.get("model_planner", {}).get("result", {}).get("planner_calls", 0)
+            for case in cases
+        ),
+        "token_usage": (
+            "provider-reported for model planner; estimated from retrieved UTF-8 "
+            "context characters for deterministic controls"
+        ),
+    }
+    if "model_planner" in cases[0]:
+        first_result = cases[0]["model_planner"]["result"]
+        methodology["model_planner"] = {
+            "controller": "bounded provider-neutral structured-action loop",
+            "provider": first_result.get("planner_provider"),
+            "model": first_result.get("planner_model"),
+            "prompt_version": "navigation-planner-v1",
+        }
     return {
         "format_version": 2,
-        "methodology": {
-            "passive_search": "one confirmed-knowledge search and extractive answer",
-            "deterministic_active": "unchanged deterministic controller; five bounded tools",
-            "model_planner_control": (
-                "provider-neutral planner loop exercised by pre-labeled deterministic fake; "
-                "not evidence of live model planning quality"
-            ),
-            "provider_or_model_calls": sum(
-                case.get("model_planner", {}).get("result", {}).get("planner_calls", 0)
-                for case in cases
-            ),
-            "token_usage": (
-                "provider-reported for model planner; estimated from retrieved UTF-8 "
-                "context characters for deterministic controls"
-            ),
-        },
+        "methodology": methodology,
         "summary": {
             "case_count": len(cases),
             "category_count": len(by_category),

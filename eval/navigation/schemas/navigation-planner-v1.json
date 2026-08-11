@@ -1,51 +1,36 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
-  "oneOf": [
-    {
+  "properties": {
+    "action": {"enum": ["tool", "answer", "insufficient"]},
+    "tool": {"enum": [null, "search_sources", "get_source", "search_knowledge", "get_knowledge", "get_knowledge_history", "list_lenses", "read_lens", "follow_provenance"]},
+    "arguments": {
+      "type": ["object", "null"],
       "properties": {
-        "action": {"const": "tool"},
-        "tool": {"enum": ["search_sources", "get_source", "search_knowledge", "get_knowledge", "get_knowledge_history", "list_lenses", "read_lens", "follow_provenance"]},
-        "arguments": {
-          "anyOf": [
-            {"type": "object", "properties": {"query": {"type": "string"}, "limit": {"type": "integer"}}, "required": ["query", "limit"], "additionalProperties": false},
-            {"type": "object", "properties": {"source_id": {"type": "string"}}, "required": ["source_id"], "additionalProperties": false},
-            {"type": "object", "properties": {"knowledge_id": {"type": "string"}}, "required": ["knowledge_id"], "additionalProperties": false},
-            {"type": "object", "properties": {"query": {"type": ["string", "null"]}, "limit": {"type": "integer"}}, "required": ["query", "limit"], "additionalProperties": false},
-            {"type": "object", "properties": {"lens_id": {"type": "string"}}, "required": ["lens_id"], "additionalProperties": false},
-            {"type": "object", "properties": {"resource_id": {"type": "string"}}, "required": ["resource_id"], "additionalProperties": false}
-          ]
-        }
+        "query": {"type": ["string", "null"]},
+        "limit": {"type": ["integer", "null"]},
+        "source_id": {"type": ["string", "null"]},
+        "knowledge_id": {"type": ["string", "null"]},
+        "lens_id": {"type": ["string", "null"]},
+        "resource_id": {"type": ["string", "null"]}
       },
-      "required": ["action", "tool", "arguments"],
+      "required": ["query", "limit", "source_id", "knowledge_id", "lens_id", "resource_id"],
       "additionalProperties": false
     },
-    {
+    "answer": {"type": ["string", "null"]},
+    "evidence": {
+      "type": ["object", "null"],
       "properties": {
-        "action": {"const": "answer"},
-        "answer": {"type": "string"},
-        "evidence": {
-          "type": "object",
-          "properties": {
-            "knowledge_ids": {"type": "array", "items": {"type": "string"}},
-            "source_ids": {"type": "array", "items": {"type": "string"}},
-            "lens_ids": {"type": "array", "items": {"type": "string"}}
-          },
-          "required": ["knowledge_ids", "source_ids", "lens_ids"],
-          "additionalProperties": false
-        },
-        "stop_reason": {"const": "answer"}
+        "knowledge_ids": {"type": "array", "items": {"type": "string"}},
+        "source_ids": {"type": "array", "items": {"type": "string"}},
+        "lens_ids": {"type": "array", "items": {"type": "string"}}
       },
-      "required": ["action", "answer", "evidence", "stop_reason"],
+      "required": ["knowledge_ids", "source_ids", "lens_ids"],
       "additionalProperties": false
     },
-    {
-      "properties": {
-        "action": {"const": "insufficient"},
-        "reason_code": {"const": "missing-trusted-evidence"}
-      },
-      "required": ["action", "reason_code"],
-      "additionalProperties": false
-    }
-  ]
+    "stop_reason": {"enum": [null, "answer"]},
+    "reason_code": {"enum": [null, "missing-trusted-evidence"]}
+  },
+  "required": ["action", "tool", "arguments", "answer", "evidence", "stop_reason", "reason_code"],
+  "additionalProperties": false
 }

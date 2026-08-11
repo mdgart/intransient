@@ -401,7 +401,17 @@ def test_openai_navigation_provider_requests_strict_structured_output_without_st
         output_tokens = 7
 
     class Response:
-        output_text = '{"action":"insufficient","reason_code":"missing-trusted-evidence"}'
+        output_text = json.dumps(
+            {
+                "action": "insufficient",
+                "tool": None,
+                "arguments": None,
+                "answer": None,
+                "evidence": None,
+                "stop_reason": None,
+                "reason_code": "missing-trusted-evidence",
+            }
+        )
         usage = Usage()
 
     class Responses:

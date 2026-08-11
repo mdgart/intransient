@@ -896,8 +896,8 @@ class ModelNavigationController:
                 },
             }
             try:
-                raw_response = self.provider.choose_action(request)
                 planner_calls += 1
+                raw_response = self.provider.choose_action(request)
                 response = (
                     raw_response
                     if isinstance(raw_response, PlannerResponse)

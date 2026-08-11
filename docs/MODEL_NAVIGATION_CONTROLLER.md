@@ -84,6 +84,33 @@ comparison supplies evidence for that change.
 Offline validation covers structured actions, fail-closed invalid output,
 provider failure, explicit insufficiency, lens-to-search broadening, multi-hop
 history navigation, bounds, safe traces, the unchanged 30-case controls, and
-private-workspace command wiring. The live evaluation is pending environment
-authorization; therefore the architecture recommendation remains **Revise** and
-no hybrid-retrieval or Knowledge Lens v2 decision is justified yet.
+private-workspace command wiring.
+
+One authorized live run on 2026-08-11 used `gpt-5.6-sol` with
+`navigation-planner-v1`. The first schema canary correctly failed closed because
+the API does not permit `oneOf` in strict response schemas. After replacing that
+schema with a strict nullable envelope and local action normalization, the full
+30-case run completed:
+
+| Strategy | Answer correct | Evidence correct | Provenance | Insufficiency |
+| --- | ---: | ---: | ---: | ---: |
+| Passive search | 17/30 | 4/30 | 0/24 | 1/3 |
+| Deterministic active | 18/30 | 13/30 | 15/24 | 0/3 |
+| Fake planner control | 30/30 | 30/30 | 24/24 | 3/3 |
+| Real model planner | 11/30 | 16/30 | 10/24 | 0/3 |
+
+The real planner made 128 provider calls, used 127,037 input tokens and 13,015
+output tokens, averaged 3.267 memory operations and 113,128.876 ms per case, and
+reported no price because the harness intentionally does not hard-code mutable
+provider pricing. The local derived report recorded eight rubric-classified
+unsupported answers, eight invalid model actions, three provenance misses, two
+historical/current confusions, and one retrieval miss. Unsupported-answer
+classification is a deterministic lexical rubric and should not be treated as a
+human semantic judgment.
+
+Recommendation: **Revise**. The real planner underperformed both passive and
+deterministic navigation, failed all insufficiency cases, and had unacceptable
+latency. The next work should tighten action semantics, expose sanitized invalid-
+action subtypes, add an aggregate wall-clock/request budget, and rerun before
+considering hybrid retrieval or Knowledge Lens v2. The committed fake remains a
+contract canary, not a quality result.

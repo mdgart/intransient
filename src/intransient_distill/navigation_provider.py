@@ -76,6 +76,13 @@ class OpenAINavigationPlannerProvider:
             action = json.loads(output_text)
         except json.JSONDecodeError as exc:
             raise WorkspaceError("navigation planner returned invalid JSON") from exc
+        if not isinstance(action, dict):
+            raise WorkspaceError("navigation planner returned a non-object action")
+        action = {key: value for key, value in action.items() if value is not None}
+        if isinstance(action.get("arguments"), dict):
+            action["arguments"] = {
+                key: value for key, value in action["arguments"].items() if value is not None
+            }
         usage = getattr(response, "usage", None)
         return PlannerResponse(
             action=action,
