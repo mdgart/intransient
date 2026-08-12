@@ -26,18 +26,20 @@ entry path without changing the knowledge lifecycle:
 Chromium popup → loopback receiver → CaptureRequest → WorkspaceCaptureService
 ```
 
-The Active Memory Navigation spike adds a read-only agent path over the same
+The Evidence Resolver checkpoint reframes the read-only path over the same
 trusted records:
 
 ```text
 canonical sources + confirmed knowledge + explicit lenses
-→ rebuildable SQLite search
-→ bounded provider-neutral navigation tools
-→ deterministic multi-step controller
-→ evidence-backed answer and audit trace
+→ rebuildable SQLite search and relationship traversal
+→ deterministic EvidenceResolver
+→ versioned EvidenceBundle
+→ independent external-model or reference consumers
 ```
 
-This navigation path cannot confirm proposals or mutate confirmed knowledge.
+This path cannot confirm proposals or mutate confirmed knowledge. The resolver
+does not compose an authoritative user-facing answer. Diagnostics and operations
+remain outside the bundle supplied as trusted context.
 
 ## Components
 

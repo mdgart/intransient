@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://intransient.local/schemas/evidence-bundle-v1.schema.json",
+  "title": "Intransient Evidence Bundle v1",
+  "type": "object",
+  "properties": {
+    "format_version": {"const": 1},
+    "status": {
+      "enum": ["complete", "partial", "insufficient", "resolver-error"]
+    },
+    "request": {
+      "type": "object",
+      "properties": {
+        "text": {"type": "string", "minLength": 1},
+        "starting_resource_ids": {
+          "type": "array",
+          "items": {"type": "string"}
+        },
+        "lens_id": {"type": ["string", "null"]},
+        "temporal_requirement": {"type": ["string", "null"]},
+        "require_confirmed": {"type": "boolean"}
+      },
+      "required": [
+        "text",
+        "starting_resource_ids",
+        "lens_id",
+        "temporal_requirement",
+        "require_confirmed"
+      ],
+      "additionalProperties": false
+    },
+    "requirements": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "string"},
+          "text": {"type": "string"},
+          "status": {"enum": ["supported", "unresolved"]},
+          "supported_by": {"type": "array", "items": {"type": "string"}}
+        },
+        "required": ["id", "text", "status", "supported_by"],
+        "additionalProperties": false
+      }
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "resource_type",
+          "resolution_role",
+          "trust",
+          "temporal_status"
+        ]
+      }
+    },
+    "relationship_paths": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "type": {"type": "string"},
+          "source": {"type": "string"},
+          "target": {"type": "string"}
+        },
+        "required": ["type", "source", "target"],
+        "additionalProperties": false
+      }
+    },
+    "unresolved_requirement_ids": {
+      "type": "array",
+      "items": {"type": "string"}
+    },
+    "resolution": {
+      "type": "object",
+      "properties": {
+        "model_assistance_used": {"type": "boolean"},
+        "selector": {"type": ["string", "null"]},
+        "selected_resource_count": {"type": "integer", "minimum": 0}
+      },
+      "required": [
+        "model_assistance_used",
+        "selector",
+        "selected_resource_count"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "format_version",
+    "status",
+    "request",
+    "requirements",
+    "evidence",
+    "relationship_paths",
+    "unresolved_requirement_ids",
+    "resolution"
+  ],
+  "additionalProperties": false
+}

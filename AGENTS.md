@@ -15,8 +15,9 @@ instructions.
 
 ## Authoritative product scope
 
-Intransient is a provider-neutral memory layer for authorized activity across AI
-tools.
+Intransient is a portable, governed knowledge layer for authorized activity
+across AI tools. It supplies consuming models and tools with correct, complete,
+source-backed evidence; it is not another AI chat destination.
 
 It is intended to:
 
@@ -26,7 +27,8 @@ It is intended to:
 3. distill reviewable discussions, decisions, specifications, and artifacts;
 4. require human review before proposed knowledge becomes confirmed;
 5. connect confirmed records into a navigable knowledge network;
-6. make confirmed knowledge searchable, browsable, and reusable across AI tools;
+6. resolve confirmed knowledge into portable evidence bundles that AI tools can
+   consume while composing their own answers;
 7. record supersession instead of silently rewriting project history; and
 8. connect skills and agents to governed portions of the knowledge network
    through Knowledge Lenses.
@@ -83,13 +85,13 @@ Do not describe planned features as implemented.
 
 ## Current milestone
 
-The current milestone is Navigation Controller v2 evaluation:
+The current milestone is the Evidence Resolver demo checkpoint:
 
 ```text
-sanitized labeled questions + private local dogfood
-→ V1 baseline + constrained V2 navigation/grounding + fake-control comparison
-→ per-category metrics and failure classification
-→ evidence-backed next architecture decision
+sanitized confirmed knowledge + KnowledgeRequest
+→ deterministic EvidenceResolver
+→ versioned portable EvidenceBundle
+→ independent reference and external-context consumers
 ```
 
 This milestone may implement:
@@ -117,12 +119,10 @@ This milestone must not implement:
 
 The existing immutable source, capture, proposal, human-review, and confirmed-
 knowledge boundaries remain unchanged. SQLite search remains derived and
-rebuildable. The deterministic fake provider remains a contract control and is
-not evidence of model quality. V2 separates navigation/evidence selection from
-deterministic grounded rendering, uses bounded invalid-action recovery, and
-preserves explicit insufficiency. The real provider must be explicitly enabled,
-bounded, and schema validated. Live results remain qualitative until repeated.
-Do not add hybrid retrieval or a new Knowledge Lens format without V2 evidence.
+rebuildable. The Evidence Resolver owns evidence status and never depends on an
+answer renderer. Its bundle is authoritative context; diagnostics and traces are
+non-authoritative. Historical V1/V2 planners remain evaluation baselines. Do not
+continue the broader resolver refactor until the demo checkpoint is reviewed.
 
 A future task may explicitly advance the current milestone. When that happens,
 update this section and the relevant product documentation as part of the

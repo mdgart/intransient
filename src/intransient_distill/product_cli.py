@@ -10,6 +10,11 @@ import yaml
 
 from .capture import CaptureMetadata, CaptureRequest
 from .cli import DEFAULT_MODEL
+from .evidence_resolver import (
+    EvidenceResolver,
+    EvidenceResolverConfig,
+    KnowledgeRequest,
+)
 from .mvp import (
     WorkspaceCaptureService,
     WorkspaceError,
@@ -221,6 +226,17 @@ def _parser() -> argparse.ArgumentParser:
     )
     memory_answer.add_argument("--model", default=DEFAULT_NAVIGATION_MODEL)
     _workspace_argument(memory_answer)
+    memory_resolve = memory.add_parser("resolve")
+    request_group = memory_resolve.add_mutually_exclusive_group(required=True)
+    request_group.add_argument("question", nargs="?")
+    request_group.add_argument("--request", dest="request_option")
+    memory_resolve.add_argument("--requirement", action="append", default=[])
+    memory_resolve.add_argument("--start", action="append", default=[])
+    memory_resolve.add_argument("--lens")
+    memory_resolve.add_argument("--temporal")
+    memory_resolve.add_argument("--max-results", type=int, default=20)
+    memory_resolve.add_argument("--format", choices=("human", "json"), default="human")
+    _workspace_argument(memory_resolve)
     memory_baseline = memory.add_parser("baseline")
     memory_baseline.add_argument("question")
     memory_baseline.add_argument("--max-results", type=int, default=5)
@@ -276,6 +292,53 @@ def _print_source(value: dict[str, Any], as_json: bool = False) -> None:
     _print(metadata)
     print("\n--- transcript ---\n")
     print(transcript)
+
+
+def _print_evidence_resolution(value: dict[str, Any]) -> None:
+    bundle = value["bundle"]
+    print(f"Evidence Bundle v{bundle['format_version']}")
+    print(f"Original request: {bundle['request']['text']}")
+    print(f"Resolution status: {bundle['status']}")
+    print(
+        "Model assistance: "
+        + ("used" if bundle["resolution"]["model_assistance_used"] else "not used")
+    )
+    print("\nEvidence requirements:")
+    for requirement in bundle["requirements"]:
+        print(f"- [{requirement['status']}] {requirement['id']}: {requirement['text']}")
+    print("\nSelected evidence:")
+    if not bundle["evidence"]:
+        print("- none")
+    for item in bundle["evidence"]:
+        text = item.get("statement") or item.get("content") or item.get("excerpt") or ""
+        locator = item.get("canonical_locator") or item.get("locator")
+        print(
+            f"- {item['id']} ({item.get('resource_type')}, "
+            f"{item.get('temporal_status')}, {item.get('resolution_role')})"
+        )
+        print(f"  Locator: {locator}")
+        print("  Trust: " + yaml.safe_dump(item.get("trust"), default_flow_style=True).strip())
+        print(f"  Excerpt: {str(text).strip()[:500]}")
+    print("\nRelationship paths:")
+    if not bundle["relationship_paths"]:
+        print("- none")
+    for path in bundle["relationship_paths"]:
+        print(f"- {path['source']} -[{path['type']}]-> {path['target']}")
+    print("\nUnmet requirements:")
+    if not bundle["unresolved_requirement_ids"]:
+        print("- none")
+    for requirement_id in bundle["unresolved_requirement_ids"]:
+        print(f"- {requirement_id}")
+    print("\n--- Non-authoritative operations and diagnostics ---")
+    print(f"Operations: {len(value['operations'])}")
+    print(f"Provider calls: {value['provider_calls']}")
+    print(f"Input/output tokens: {value['input_tokens']}/{value['output_tokens']}")
+    for operation in value["operations"]:
+        print(f"- {operation['operation']}: {', '.join(operation['result_ids']) or 'no results'}")
+    if value["diagnostics"]:
+        print("Diagnostics:")
+        for diagnostic in value["diagnostics"]:
+            print(f"- {diagnostic['kind']}: {diagnostic['code']}")
 
 
 def main(argv: list[str] | None = None, stdin: BinaryIO | None = None) -> int:
@@ -438,6 +501,24 @@ def main(argv: list[str] | None = None, stdin: BinaryIO | None = None) -> int:
                 value = service.read_lens(args.lens_id)
             elif args.action == "follow-provenance":
                 value = service.follow_provenance(args.resource_id)
+            elif args.action == "resolve":
+                question = args.request_option or args.question
+                request = KnowledgeRequest(
+                    question,
+                    tuple(args.requirement),
+                    tuple(args.start),
+                    args.lens,
+                    args.temporal,
+                )
+                resolved = EvidenceResolver(
+                    service,
+                    config=EvidenceResolverConfig(max_candidates=args.max_results),
+                ).resolve(request)
+                if args.format == "json" or args.as_json:
+                    print(resolved.bundle.to_json())
+                else:
+                    _print_evidence_resolution(resolved.to_dict())
+                return 0
             elif args.action == "answer":
                 config = ControllerConfig(
                     max_steps=args.max_steps,

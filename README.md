@@ -1,13 +1,14 @@
 # Intransient
 
-Intransient is an AI-native project memory: a durable, human-readable network of
-discussions, decisions, specifications, and artifacts that an AI explores before
-working and updates after working.
+Intransient is a portable, governed knowledge layer: a durable, human-readable
+network of discussions, decisions, specifications, and artifacts that supplies
+AI models and tools with source-backed evidence. It is not another chat
+destination; consuming tools remain responsible for answer composition.
 
 The distillation spike passed with caveats, the first human-reviewed local
-workflow is implemented, and authenticated ChatGPT active-branch capture has
-passed its completeness spike. The current phase evaluates a bounded real-model
-navigation controller over the existing dogfood.
+workflow is implemented, and authenticated ChatGPT active-branch capture passed
+its completeness spike. The current checkpoint demonstrates a deterministic,
+versioned Evidence Bundle for external consumers.
 
 ## Current scope
 
@@ -50,6 +51,8 @@ navigation controller over the existing dogfood.
   structured-output planning, history navigation, and fail-closed evaluation
 - [Navigation Controller v2](docs/NAVIGATION_CONTROLLER_V2.md): constrained
   state machine, explicit insufficiency, and grounded answer boundary
+- [Evidence Resolver demo](docs/EVIDENCE_RESOLVER_DEMO.md): executable
+  KnowledgeRequest → EvidenceBundle checkpoint and consumer boundary
 - [Seed corpus](eval/corpus/001-planning-exchange.md): initial smoke-test input
 - [Ground truth](eval/ground-truth/001-planning-exchange.yaml): labels written
   independently of a distiller output
@@ -60,8 +63,8 @@ Distillation spike: passed with caveats.
 
 Current baseline: `distillation-v2` with schema v1.
 
-Current phase: evaluate Navigation Controller v2 against the frozen 30-case
-baseline before changing retrieval or the Knowledge Lens format.
+Current phase: review the Evidence Resolver demo checkpoint before completing
+the broader resolver refactor.
 
 The established product path is:
 
@@ -72,8 +75,8 @@ ingest source
 → human accept/reject/edit
 → persist confirmed Markdown knowledge
 → index relationships
-→ navigate sources, confirmed knowledge, and lenses
-→ produce an evidence-backed answer and audit trace
+→ resolve sources, confirmed knowledge, and lenses into an Evidence Bundle
+→ let an external model or tool compose its answer
 ```
 
 This workflow is now available through the local CLI. No authoritative database,
