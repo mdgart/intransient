@@ -85,18 +85,21 @@ Do not describe planned features as implemented.
 
 ## Current milestone
 
-The current milestone is the Evidence Resolver demo checkpoint:
+The Evidence Resolver demo checkpoint was preserved on draft PR #15. The
+current isolated product experiment is the Authoritative Knowledge State spike:
 
 ```text
-sanitized confirmed knowledge + KnowledgeRequest
-→ deterministic EvidenceResolver
-→ versioned portable EvidenceBundle
-→ independent reference and external-context consumers
+reviewed project records + StateRequest(question, scope, as_of)
+→ deterministic authority/scope/time/supersession resolution
+→ versioned ResolvedStateBundle
+→ StateBench comparison and continuation decision
 ```
 
-This milestone may implement:
+This experiment may implement:
 
-* Larger sanitized, pre-labeled navigation corpora.
+* Sanitized, independently labeled authoritative-state corpora.
+* Explicit experimental authority, scope, validity, support, and conflict
+  semantics without migrating canonical workspace data.
 * Evaluation-only Knowledge Lens telemetry.
 * An injectable provider-neutral tool-capable navigation planner.
 * Audit-friendly tool traces containing actions and stable IDs, not hidden
@@ -119,10 +122,10 @@ This milestone must not implement:
 
 The existing immutable source, capture, proposal, human-review, and confirmed-
 knowledge boundaries remain unchanged. SQLite search remains derived and
-rebuildable. The Evidence Resolver owns evidence status and never depends on an
-answer renderer. Its bundle is authoritative context; diagnostics and traces are
-non-authoritative. Historical V1/V2 planners remain evaluation baselines. Do not
-continue the broader resolver refactor until the demo checkpoint is reviewed.
+rebuildable. Confirmed knowledge is necessary but is not automatically the
+governing authority for every scope or date. The spike must compare against
+reasonable retrieval and reviewed-graph baselines before recommending a
+canonical migration. Historical V1/V2 planners remain evaluation baselines.
 
 A future task may explicitly advance the current milestone. When that happens,
 update this section and the relevant product documentation as part of the

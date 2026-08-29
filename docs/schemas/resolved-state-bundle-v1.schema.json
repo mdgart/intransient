@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://intransient.local/schemas/resolved-state-bundle-v1.schema.json",
+  "title": "Intransient Resolved State Bundle v1",
+  "type": "object",
+  "properties": {
+    "format_version": {"const": 1},
+    "status": {"enum": ["CURRENT", "CONTESTED", "SUPERSEDED", "INSUFFICIENT"]},
+    "request": {"type": "object"},
+    "governing_claim_ids": {"type": "array", "items": {"type": "string"}},
+    "superseded_claim_ids": {"type": "array", "items": {"type": "string"}},
+    "contested_claim_ids": {"type": "array", "items": {"type": "string"}},
+    "evidence": {"type": "array", "items": {"type": "object"}},
+    "relationship_paths": {"type": "array", "items": {"type": "object"}},
+    "exclusions": {"type": "array", "items": {"type": "object"}},
+    "explanation": {"type": "array", "items": {"type": "string"}}
+  },
+  "required": ["format_version", "status", "request", "governing_claim_ids",
+    "superseded_claim_ids", "contested_claim_ids", "evidence", "relationship_paths",
+    "exclusions", "explanation"],
+  "additionalProperties": false
+}

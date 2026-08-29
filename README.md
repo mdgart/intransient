@@ -7,8 +7,9 @@ destination; consuming tools remain responsible for answer composition.
 
 The distillation spike passed with caveats, the first human-reviewed local
 workflow is implemented, and authenticated ChatGPT active-branch capture passed
-its completeness spike. The current checkpoint demonstrates a deterministic,
-versioned Evidence Bundle for external consumers.
+its completeness spike. A separate product experiment now tests whether
+explicit authority, scope, time, and conflict semantics can resolve which
+reviewed project state governs a request.
 
 ## Current scope
 
@@ -53,6 +54,8 @@ versioned Evidence Bundle for external consumers.
   state machine, explicit insufficiency, and grounded answer boundary
 - [Evidence Resolver demo](docs/EVIDENCE_RESOLVER_DEMO.md): executable
   KnowledgeRequest → EvidenceBundle checkpoint and consumer boundary
+- [Authoritative state decision](docs/AUTHORITATIVE_STATE_DECISION.md):
+  40-case StateBench comparison and bounded continuation decision
 - [Seed corpus](eval/corpus/001-planning-exchange.md): initial smoke-test input
 - [Ground truth](eval/ground-truth/001-planning-exchange.yaml): labels written
   independently of a distiller output

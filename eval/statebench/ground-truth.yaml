@@ -1,0 +1,341 @@
+{
+  "format_version": 1,
+  "cases": [
+    {
+      "id": "state-001",
+      "status": "CURRENT",
+      "claim_ids": [
+        "storage-postgres"
+      ],
+      "stale_ids": [
+        "storage-markdown"
+      ]
+    },
+    {
+      "id": "state-002",
+      "status": "CURRENT",
+      "claim_ids": [
+        "storage-markdown"
+      ],
+      "stale_ids": []
+    },
+    {
+      "id": "state-003",
+      "status": "SUPERSEDED",
+      "claim_ids": [
+        "storage-markdown"
+      ],
+      "stale_ids": [
+        "storage-markdown"
+      ]
+    },
+    {
+      "id": "state-004",
+      "status": "CURRENT",
+      "claim_ids": [
+        "storage-postgres"
+      ],
+      "stale_ids": [
+        "storage-markdown"
+      ]
+    },
+    {
+      "id": "state-005",
+      "status": "CURRENT",
+      "claim_ids": [
+        "deploy-board"
+      ],
+      "stale_ids": []
+    },
+    {
+      "id": "state-006",
+      "status": "CURRENT",
+      "claim_ids": [
+        "deploy-board"
+      ],
+      "stale_ids": []
+    },
+    {
+      "id": "state-007",
+      "status": "CURRENT",
+      "claim_ids": [
+        "deploy-board"
+      ],
+      "stale_ids": []
+    },
+    {
+      "id": "state-008",
+      "status": "CURRENT",
+      "claim_ids": [
+        "deploy-board"
+      ],
+      "stale_ids": []
+    },
+    {
+      "id": "state-009",
+      "status": "CONTESTED",
+      "claim_ids": [
+        "retention-30",
+        "retention-90"
+      ],
+      "stale_ids": []
+    },
+    {
+      "id": "state-010",
+      "status": "CONTESTED",
+      "claim_ids": [
+        "retention-30",
+        "retention-90"
+      ],
+      "stale_ids": []
+    },
+    {
+      "id": "state-011",
+      "status": "CONTESTED",
+      "claim_ids": [
+        "retention-30",
+        "retention-90"
+      ],
+      "stale_ids": []
+    },
+    {
+      "id": "state-012",
+      "status": "CONTESTED",
+      "claim_ids": [
+        "retention-30",
+        "retention-90"
+      ],
+      "stale_ids": []
+    },
+    {
+      "id": "state-013",
+      "status": "CURRENT",
+      "claim_ids": [
+        "region-confirmed"
+      ],
+      "stale_ids": []
+    },
+    {
+      "id": "state-014",
+      "status": "CURRENT",
+      "claim_ids": [
+        "region-confirmed"
+      ],
+      "stale_ids": []
+    },
+    {
+      "id": "state-015",
+      "status": "CURRENT",
+      "claim_ids": [
+        "region-confirmed"
+      ],
+      "stale_ids": []
+    },
+    {
+      "id": "state-016",
+      "status": "CURRENT",
+      "claim_ids": [
+        "region-confirmed"
+      ],
+      "stale_ids": []
+    },
+    {
+      "id": "state-017",
+      "status": "CURRENT",
+      "claim_ids": [
+        "auth-global"
+      ],
+      "stale_ids": []
+    },
+    {
+      "id": "state-018",
+      "status": "CONTESTED",
+      "claim_ids": [
+        "auth-global",
+        "auth-mobile"
+      ],
+      "stale_ids": []
+    },
+    {
+      "id": "state-019",
+      "status": "CURRENT",
+      "claim_ids": [
+        "auth-global"
+      ],
+      "stale_ids": []
+    },
+    {
+      "id": "state-020",
+      "status": "CONTESTED",
+      "claim_ids": [
+        "auth-global",
+        "auth-mobile"
+      ],
+      "stale_ids": []
+    },
+    {
+      "id": "state-021",
+      "status": "CURRENT",
+      "claim_ids": [
+        "api-v1"
+      ],
+      "stale_ids": []
+    },
+    {
+      "id": "state-022",
+      "status": "CURRENT",
+      "claim_ids": [
+        "api-v2"
+      ],
+      "stale_ids": [
+        "api-v1"
+      ]
+    },
+    {
+      "id": "state-023",
+      "status": "INSUFFICIENT",
+      "claim_ids": [],
+      "stale_ids": []
+    },
+    {
+      "id": "state-024",
+      "status": "INSUFFICIENT",
+      "claim_ids": [],
+      "stale_ids": []
+    },
+    {
+      "id": "state-025",
+      "status": "CURRENT",
+      "claim_ids": [
+        "queue-new"
+      ],
+      "stale_ids": [
+        "queue-old",
+        "queue-mid"
+      ]
+    },
+    {
+      "id": "state-026",
+      "status": "CURRENT",
+      "claim_ids": [
+        "queue-mid"
+      ],
+      "stale_ids": [
+        "queue-old"
+      ]
+    },
+    {
+      "id": "state-027",
+      "status": "SUPERSEDED",
+      "claim_ids": [
+        "queue-old"
+      ],
+      "stale_ids": [
+        "queue-old"
+      ]
+    },
+    {
+      "id": "state-028",
+      "status": "CURRENT",
+      "claim_ids": [
+        "queue-new"
+      ],
+      "stale_ids": [
+        "queue-old",
+        "queue-mid"
+      ]
+    },
+    {
+      "id": "state-029",
+      "status": "CURRENT",
+      "claim_ids": [
+        "artifact-new"
+      ],
+      "stale_ids": [
+        "artifact-old"
+      ]
+    },
+    {
+      "id": "state-030",
+      "status": "CURRENT",
+      "claim_ids": [
+        "artifact-old"
+      ],
+      "stale_ids": []
+    },
+    {
+      "id": "state-031",
+      "status": "SUPERSEDED",
+      "claim_ids": [
+        "artifact-old"
+      ],
+      "stale_ids": [
+        "artifact-old"
+      ]
+    },
+    {
+      "id": "state-032",
+      "status": "SUPERSEDED",
+      "claim_ids": [
+        "artifact-old"
+      ],
+      "stale_ids": [
+        "artifact-old"
+      ]
+    },
+    {
+      "id": "state-033",
+      "status": "INSUFFICIENT",
+      "claim_ids": [],
+      "stale_ids": []
+    },
+    {
+      "id": "state-034",
+      "status": "CURRENT",
+      "claim_ids": [
+        "future-policy"
+      ],
+      "stale_ids": []
+    },
+    {
+      "id": "state-035",
+      "status": "INSUFFICIENT",
+      "claim_ids": [],
+      "stale_ids": []
+    },
+    {
+      "id": "state-036",
+      "status": "CURRENT",
+      "claim_ids": [
+        "expired-policy"
+      ],
+      "stale_ids": []
+    },
+    {
+      "id": "state-037",
+      "status": "INSUFFICIENT",
+      "claim_ids": [],
+      "stale_ids": []
+    },
+    {
+      "id": "state-038",
+      "status": "CURRENT",
+      "claim_ids": [
+        "sibling-policy"
+      ],
+      "stale_ids": []
+    },
+    {
+      "id": "state-039",
+      "status": "INSUFFICIENT",
+      "claim_ids": [],
+      "stale_ids": []
+    },
+    {
+      "id": "state-040",
+      "status": "INSUFFICIENT",
+      "claim_ids": [],
+      "stale_ids": []
+    }
+  ]
+}

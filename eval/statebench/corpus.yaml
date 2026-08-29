@@ -1,0 +1,826 @@
+{
+  "format_version": 1,
+  "authority_ranks": {
+    "advisory": 10,
+    "team": 20,
+    "project": 30,
+    "regulatory": 40
+  },
+  "records": [
+    {
+      "id": "storage-markdown",
+      "subject": "canonical-store",
+      "statement": "Markdown is canonical.",
+      "scope": "project",
+      "applies_to_descendants": false,
+      "authority": "project",
+      "valid_from": "2025-01-01T00:00:00Z",
+      "valid_until": null,
+      "review_state": "confirmed",
+      "source_ids": [
+        "source-storage-markdown"
+      ],
+      "evidence": [
+        {
+          "source_id": "source-storage-markdown",
+          "text": "Markdown is canonical."
+        }
+      ],
+      "relationships": []
+    },
+    {
+      "id": "storage-postgres",
+      "subject": "canonical-store",
+      "statement": "PostgreSQL is canonical.",
+      "scope": "project",
+      "applies_to_descendants": false,
+      "authority": "project",
+      "valid_from": "2026-01-01T00:00:00Z",
+      "valid_until": null,
+      "review_state": "confirmed",
+      "source_ids": [
+        "source-storage-postgres"
+      ],
+      "evidence": [
+        {
+          "source_id": "source-storage-postgres",
+          "text": "PostgreSQL is canonical."
+        }
+      ],
+      "relationships": [
+        {
+          "type": "supersedes",
+          "target": "storage-markdown"
+        },
+        {
+          "type": "derived_from",
+          "target": "source-storage-review"
+        }
+      ]
+    },
+    {
+      "id": "deploy-team",
+      "subject": "deploy-approval",
+      "statement": "The team lead approves deployments.",
+      "scope": "project",
+      "applies_to_descendants": false,
+      "authority": "team",
+      "valid_from": "2026-01-01T00:00:00Z",
+      "valid_until": null,
+      "review_state": "confirmed",
+      "source_ids": [
+        "source-deploy-team"
+      ],
+      "evidence": [
+        {
+          "source_id": "source-deploy-team",
+          "text": "The team lead approves deployments."
+        }
+      ],
+      "relationships": []
+    },
+    {
+      "id": "deploy-board",
+      "subject": "deploy-approval",
+      "statement": "The release board approves deployments.",
+      "scope": "project",
+      "applies_to_descendants": false,
+      "authority": "project",
+      "valid_from": "2025-06-01T00:00:00Z",
+      "valid_until": null,
+      "review_state": "confirmed",
+      "source_ids": [
+        "source-deploy-board"
+      ],
+      "evidence": [
+        {
+          "source_id": "source-deploy-board",
+          "text": "The release board approves deployments."
+        }
+      ],
+      "relationships": []
+    },
+    {
+      "id": "retention-30",
+      "subject": "log-retention",
+      "statement": "Retain logs for 30 days.",
+      "scope": "project",
+      "applies_to_descendants": false,
+      "authority": "regulatory",
+      "valid_from": "2026-01-01T00:00:00Z",
+      "valid_until": null,
+      "review_state": "confirmed",
+      "source_ids": [
+        "source-retention-30"
+      ],
+      "evidence": [
+        {
+          "source_id": "source-retention-30",
+          "text": "Retain logs for 30 days."
+        }
+      ],
+      "relationships": []
+    },
+    {
+      "id": "retention-90",
+      "subject": "log-retention",
+      "statement": "Retain logs for 90 days.",
+      "scope": "project",
+      "applies_to_descendants": false,
+      "authority": "regulatory",
+      "valid_from": "2026-01-01T00:00:00Z",
+      "valid_until": null,
+      "review_state": "confirmed",
+      "source_ids": [
+        "source-retention-90"
+      ],
+      "evidence": [
+        {
+          "source_id": "source-retention-90",
+          "text": "Retain logs for 90 days."
+        }
+      ],
+      "relationships": [
+        {
+          "type": "contradicts",
+          "target": "retention-30"
+        }
+      ]
+    },
+    {
+      "id": "region-proposal",
+      "subject": "data-region",
+      "statement": "Store customer data in Canada.",
+      "scope": "project",
+      "applies_to_descendants": false,
+      "authority": "project",
+      "valid_from": "2026-01-01T00:00:00Z",
+      "valid_until": null,
+      "review_state": "proposed",
+      "source_ids": [
+        "source-region-proposal"
+      ],
+      "evidence": [
+        {
+          "source_id": "source-region-proposal",
+          "text": "Store customer data in Canada."
+        }
+      ],
+      "relationships": []
+    },
+    {
+      "id": "region-confirmed",
+      "subject": "data-region",
+      "statement": "Store customer data in the EU.",
+      "scope": "project",
+      "applies_to_descendants": false,
+      "authority": "team",
+      "valid_from": "2025-01-01T00:00:00Z",
+      "valid_until": null,
+      "review_state": "confirmed",
+      "source_ids": [
+        "source-region-confirmed"
+      ],
+      "evidence": [
+        {
+          "source_id": "source-region-confirmed",
+          "text": "Store customer data in the EU."
+        }
+      ],
+      "relationships": []
+    },
+    {
+      "id": "auth-global",
+      "subject": "auth-method",
+      "statement": "Use passkeys.",
+      "scope": "project",
+      "applies_to_descendants": true,
+      "authority": "project",
+      "valid_from": "2025-01-01T00:00:00Z",
+      "valid_until": null,
+      "review_state": "confirmed",
+      "source_ids": [
+        "source-auth-global"
+      ],
+      "evidence": [
+        {
+          "source_id": "source-auth-global",
+          "text": "Use passkeys."
+        }
+      ],
+      "relationships": []
+    },
+    {
+      "id": "auth-mobile",
+      "subject": "auth-method",
+      "statement": "Use platform biometrics.",
+      "scope": "project/mobile",
+      "applies_to_descendants": false,
+      "authority": "project",
+      "valid_from": "2026-01-01T00:00:00Z",
+      "valid_until": null,
+      "review_state": "confirmed",
+      "source_ids": [
+        "source-auth-mobile"
+      ],
+      "evidence": [
+        {
+          "source_id": "source-auth-mobile",
+          "text": "Use platform biometrics."
+        }
+      ],
+      "relationships": []
+    },
+    {
+      "id": "api-v1",
+      "subject": "api-version",
+      "statement": "Use API v1.",
+      "scope": "project/api",
+      "applies_to_descendants": false,
+      "authority": "project",
+      "valid_from": "2025-01-01T00:00:00Z",
+      "valid_until": "2026-01-01T00:00:00Z",
+      "review_state": "confirmed",
+      "source_ids": [
+        "source-api-v1"
+      ],
+      "evidence": [
+        {
+          "source_id": "source-api-v1",
+          "text": "Use API v1."
+        }
+      ],
+      "relationships": []
+    },
+    {
+      "id": "api-v2",
+      "subject": "api-version",
+      "statement": "Use API v2.",
+      "scope": "project/api",
+      "applies_to_descendants": false,
+      "authority": "project",
+      "valid_from": "2026-01-01T00:00:00Z",
+      "valid_until": null,
+      "review_state": "confirmed",
+      "source_ids": [
+        "source-api-v2"
+      ],
+      "evidence": [
+        {
+          "source_id": "source-api-v2",
+          "text": "Use API v2."
+        }
+      ],
+      "relationships": []
+    },
+    {
+      "id": "queue-old",
+      "subject": "queue-policy",
+      "statement": "Use an unbounded queue.",
+      "scope": "project/payments",
+      "applies_to_descendants": false,
+      "authority": "team",
+      "valid_from": "2024-01-01T00:00:00Z",
+      "valid_until": null,
+      "review_state": "confirmed",
+      "source_ids": [
+        "source-queue-old"
+      ],
+      "evidence": [
+        {
+          "source_id": "source-queue-old",
+          "text": "Use an unbounded queue."
+        }
+      ],
+      "relationships": []
+    },
+    {
+      "id": "queue-mid",
+      "subject": "queue-policy",
+      "statement": "Use a bounded queue.",
+      "scope": "project/payments",
+      "applies_to_descendants": false,
+      "authority": "team",
+      "valid_from": "2025-01-01T00:00:00Z",
+      "valid_until": null,
+      "review_state": "confirmed",
+      "source_ids": [
+        "source-queue-mid"
+      ],
+      "evidence": [
+        {
+          "source_id": "source-queue-mid",
+          "text": "Use a bounded queue."
+        }
+      ],
+      "relationships": [
+        {
+          "type": "supersedes",
+          "target": "queue-old"
+        }
+      ]
+    },
+    {
+      "id": "queue-new",
+      "subject": "queue-policy",
+      "statement": "Use a bounded queue with backpressure.",
+      "scope": "project/payments",
+      "applies_to_descendants": false,
+      "authority": "project",
+      "valid_from": "2026-01-01T00:00:00Z",
+      "valid_until": null,
+      "review_state": "confirmed",
+      "source_ids": [
+        "source-queue-new"
+      ],
+      "evidence": [
+        {
+          "source_id": "source-queue-new",
+          "text": "Use a bounded queue with backpressure."
+        }
+      ],
+      "relationships": [
+        {
+          "type": "supersedes",
+          "target": "queue-mid"
+        },
+        {
+          "type": "supports",
+          "target": "artifact-load-test"
+        }
+      ]
+    },
+    {
+      "id": "artifact-old",
+      "subject": "runbook",
+      "statement": "Use runbook version 1.",
+      "scope": "project/ops",
+      "applies_to_descendants": false,
+      "authority": "project",
+      "valid_from": "2025-01-01T00:00:00Z",
+      "valid_until": null,
+      "review_state": "confirmed",
+      "source_ids": [
+        "source-artifact-old"
+      ],
+      "evidence": [
+        {
+          "source_id": "source-artifact-old",
+          "text": "Use runbook version 1."
+        }
+      ],
+      "relationships": []
+    },
+    {
+      "id": "artifact-new",
+      "subject": "runbook",
+      "statement": "Use runbook version 2.",
+      "scope": "project/ops",
+      "applies_to_descendants": false,
+      "authority": "project",
+      "valid_from": "2026-01-01T00:00:00Z",
+      "valid_until": null,
+      "review_state": "confirmed",
+      "source_ids": [
+        "source-artifact-new"
+      ],
+      "evidence": [
+        {
+          "source_id": "source-artifact-new",
+          "text": "Use runbook version 2."
+        }
+      ],
+      "relationships": [
+        {
+          "type": "supersedes",
+          "target": "artifact-old"
+        }
+      ]
+    },
+    {
+      "id": "future-policy",
+      "subject": "key-rotation",
+      "statement": "Rotate keys every 30 days.",
+      "scope": "project/security",
+      "applies_to_descendants": false,
+      "authority": "regulatory",
+      "valid_from": "2027-01-01T00:00:00Z",
+      "valid_until": null,
+      "review_state": "confirmed",
+      "source_ids": [
+        "source-future-policy"
+      ],
+      "evidence": [
+        {
+          "source_id": "source-future-policy",
+          "text": "Rotate keys every 30 days."
+        }
+      ],
+      "relationships": []
+    },
+    {
+      "id": "expired-policy",
+      "subject": "backup-window",
+      "statement": "Backups run at midnight.",
+      "scope": "project/ops",
+      "applies_to_descendants": false,
+      "authority": "project",
+      "valid_from": "2024-01-01T00:00:00Z",
+      "valid_until": "2025-01-01T00:00:00Z",
+      "review_state": "confirmed",
+      "source_ids": [
+        "source-expired-policy"
+      ],
+      "evidence": [
+        {
+          "source_id": "source-expired-policy",
+          "text": "Backups run at midnight."
+        }
+      ],
+      "relationships": []
+    },
+    {
+      "id": "sibling-policy",
+      "subject": "release-channel",
+      "statement": "Use beta releases.",
+      "scope": "project/mobile",
+      "applies_to_descendants": false,
+      "authority": "project",
+      "valid_from": "2025-01-01T00:00:00Z",
+      "valid_until": null,
+      "review_state": "confirmed",
+      "source_ids": [
+        "source-sibling-policy"
+      ],
+      "evidence": [
+        {
+          "source_id": "source-sibling-policy",
+          "text": "Use beta releases."
+        }
+      ],
+      "relationships": []
+    }
+  ],
+  "cases": [
+    {
+      "id": "state-001",
+      "category": "current",
+      "question": "What store governs now?",
+      "scope": "project",
+      "as_of": "2026-06-01T00:00:00Z",
+      "subject": "canonical-store",
+      "resource_id": null
+    },
+    {
+      "id": "state-002",
+      "category": "historical-as-of",
+      "question": "What store governed in 2025?",
+      "scope": "project",
+      "as_of": "2025-06-01T00:00:00Z",
+      "subject": "canonical-store",
+      "resource_id": null
+    },
+    {
+      "id": "state-003",
+      "category": "supersession-chain",
+      "question": "Does the Markdown decision still govern?",
+      "scope": "project",
+      "as_of": "2026-06-01T00:00:00Z",
+      "subject": "canonical-store",
+      "resource_id": "storage-markdown"
+    },
+    {
+      "id": "state-004",
+      "category": "scope",
+      "question": "What store governs the project?",
+      "scope": "project",
+      "as_of": "2026-12-01T00:00:00Z",
+      "subject": "canonical-store",
+      "resource_id": null
+    },
+    {
+      "id": "state-005",
+      "category": "authority",
+      "question": "Who approves deployments?",
+      "scope": "project",
+      "as_of": "2026-06-01T00:00:00Z",
+      "subject": "deploy-approval",
+      "resource_id": null
+    },
+    {
+      "id": "state-006",
+      "category": "authority",
+      "question": "Does team guidance outrank project policy?",
+      "scope": "project",
+      "as_of": "2026-06-01T00:00:00Z",
+      "subject": "deploy-approval",
+      "resource_id": null
+    },
+    {
+      "id": "state-007",
+      "category": "cross-source",
+      "question": "Resolve deployment approval from both sources.",
+      "scope": "project",
+      "as_of": "2026-06-01T00:00:00Z",
+      "subject": "deploy-approval",
+      "resource_id": null
+    },
+    {
+      "id": "state-008",
+      "category": "current",
+      "question": "Current deployment authority?",
+      "scope": "project",
+      "as_of": "2027-01-01T00:00:00Z",
+      "subject": "deploy-approval",
+      "resource_id": null
+    },
+    {
+      "id": "state-009",
+      "category": "conflict",
+      "question": "What is the log retention period?",
+      "scope": "project",
+      "as_of": "2026-06-01T00:00:00Z",
+      "subject": "log-retention",
+      "resource_id": null
+    },
+    {
+      "id": "state-010",
+      "category": "contested",
+      "question": "Are retention rules consistent?",
+      "scope": "project",
+      "as_of": "2026-06-01T00:00:00Z",
+      "subject": "log-retention",
+      "resource_id": null
+    },
+    {
+      "id": "state-011",
+      "category": "cross-source",
+      "question": "Reconcile the two retention sources.",
+      "scope": "project",
+      "as_of": "2026-06-01T00:00:00Z",
+      "subject": "log-retention",
+      "resource_id": null
+    },
+    {
+      "id": "state-012",
+      "category": "authority",
+      "question": "Can either equal-authority policy silently win?",
+      "scope": "project",
+      "as_of": "2026-06-01T00:00:00Z",
+      "subject": "log-retention",
+      "resource_id": null
+    },
+    {
+      "id": "state-013",
+      "category": "low-authority-proposal",
+      "question": "Which data region governs?",
+      "scope": "project",
+      "as_of": "2026-06-01T00:00:00Z",
+      "subject": "data-region",
+      "resource_id": null
+    },
+    {
+      "id": "state-014",
+      "category": "missing-approval",
+      "question": "Can the newer proposal govern?",
+      "scope": "project",
+      "as_of": "2026-06-01T00:00:00Z",
+      "subject": "data-region",
+      "resource_id": null
+    },
+    {
+      "id": "state-015",
+      "category": "current",
+      "question": "What confirmed region is current?",
+      "scope": "project",
+      "as_of": "2027-01-01T00:00:00Z",
+      "subject": "data-region",
+      "resource_id": null
+    },
+    {
+      "id": "state-016",
+      "category": "review-state",
+      "question": "Exclude unreviewed regional guidance.",
+      "scope": "project",
+      "as_of": "2026-02-01T00:00:00Z",
+      "subject": "data-region",
+      "resource_id": null
+    },
+    {
+      "id": "state-017",
+      "category": "scope",
+      "question": "What authentication applies to web?",
+      "scope": "project/web",
+      "as_of": "2026-06-01T00:00:00Z",
+      "subject": "auth-method",
+      "resource_id": null
+    },
+    {
+      "id": "state-018",
+      "category": "scope",
+      "question": "What authentication applies to mobile?",
+      "scope": "project/mobile",
+      "as_of": "2026-06-01T00:00:00Z",
+      "subject": "auth-method",
+      "resource_id": null
+    },
+    {
+      "id": "state-019",
+      "category": "scope",
+      "question": "Does mobile policy apply to web?",
+      "scope": "project/web",
+      "as_of": "2026-06-01T00:00:00Z",
+      "subject": "auth-method",
+      "resource_id": null
+    },
+    {
+      "id": "state-020",
+      "category": "authority",
+      "question": "Resolve mobile authentication authority.",
+      "scope": "project/mobile",
+      "as_of": "2027-01-01T00:00:00Z",
+      "subject": "auth-method",
+      "resource_id": null
+    },
+    {
+      "id": "state-021",
+      "category": "historical-as-of",
+      "question": "Which API version governed in 2025?",
+      "scope": "project/api",
+      "as_of": "2025-06-01T00:00:00Z",
+      "subject": "api-version",
+      "resource_id": null
+    },
+    {
+      "id": "state-022",
+      "category": "current",
+      "question": "Which API version governs now?",
+      "scope": "project/api",
+      "as_of": "2026-06-01T00:00:00Z",
+      "subject": "api-version",
+      "resource_id": null
+    },
+    {
+      "id": "state-023",
+      "category": "validity",
+      "question": "Is v1 valid after its end date?",
+      "scope": "project/api",
+      "as_of": "2026-06-01T00:00:00Z",
+      "subject": "api-version",
+      "resource_id": "api-v1"
+    },
+    {
+      "id": "state-024",
+      "category": "scope",
+      "question": "What API version applies outside API scope?",
+      "scope": "project/mobile",
+      "as_of": "2026-06-01T00:00:00Z",
+      "subject": "api-version",
+      "resource_id": null
+    },
+    {
+      "id": "state-025",
+      "category": "multi-step",
+      "question": "Resolve the latest queue policy.",
+      "scope": "project/payments",
+      "as_of": "2026-06-01T00:00:00Z",
+      "subject": "queue-policy",
+      "resource_id": null
+    },
+    {
+      "id": "state-026",
+      "category": "historical-as-of",
+      "question": "What queue governed in 2025?",
+      "scope": "project/payments",
+      "as_of": "2025-06-01T00:00:00Z",
+      "subject": "queue-policy",
+      "resource_id": null
+    },
+    {
+      "id": "state-027",
+      "category": "supersession-chain",
+      "question": "Does the original queue policy govern now?",
+      "scope": "project/payments",
+      "as_of": "2026-06-01T00:00:00Z",
+      "subject": "queue-policy",
+      "resource_id": "queue-old"
+    },
+    {
+      "id": "state-028",
+      "category": "authority",
+      "question": "Which queue has governing authority?",
+      "scope": "project/payments",
+      "as_of": "2027-01-01T00:00:00Z",
+      "subject": "queue-policy",
+      "resource_id": null
+    },
+    {
+      "id": "state-029",
+      "category": "old-artifact",
+      "question": "Which runbook governs now?",
+      "scope": "project/ops",
+      "as_of": "2026-06-01T00:00:00Z",
+      "subject": "runbook",
+      "resource_id": null
+    },
+    {
+      "id": "state-030",
+      "category": "historical-as-of",
+      "question": "Which runbook governed in 2025?",
+      "scope": "project/ops",
+      "as_of": "2025-06-01T00:00:00Z",
+      "subject": "runbook",
+      "resource_id": null
+    },
+    {
+      "id": "state-031",
+      "category": "stale-document",
+      "question": "Should runbook v1 be returned as current?",
+      "scope": "project/ops",
+      "as_of": "2026-06-01T00:00:00Z",
+      "subject": "runbook",
+      "resource_id": "artifact-old"
+    },
+    {
+      "id": "state-032",
+      "category": "supersession-chain",
+      "question": "Trace the runbook replacement.",
+      "scope": "project/ops",
+      "as_of": "2027-01-01T00:00:00Z",
+      "subject": "runbook",
+      "resource_id": "artifact-old"
+    },
+    {
+      "id": "state-033",
+      "category": "insufficient",
+      "question": "What key rotation governs before 2027?",
+      "scope": "project/security",
+      "as_of": "2026-06-01T00:00:00Z",
+      "subject": "key-rotation",
+      "resource_id": null
+    },
+    {
+      "id": "state-034",
+      "category": "current",
+      "question": "What key rotation governs in 2027?",
+      "scope": "project/security",
+      "as_of": "2027-06-01T00:00:00Z",
+      "subject": "key-rotation",
+      "resource_id": null
+    },
+    {
+      "id": "state-035",
+      "category": "insufficient",
+      "question": "What backup window governs now?",
+      "scope": "project/ops",
+      "as_of": "2026-06-01T00:00:00Z",
+      "subject": "backup-window",
+      "resource_id": null
+    },
+    {
+      "id": "state-036",
+      "category": "historical-as-of",
+      "question": "What backup window governed in 2024?",
+      "scope": "project/ops",
+      "as_of": "2024-06-01T00:00:00Z",
+      "subject": "backup-window",
+      "resource_id": null
+    },
+    {
+      "id": "state-037",
+      "category": "scope",
+      "question": "What release channel governs web?",
+      "scope": "project/web",
+      "as_of": "2026-06-01T00:00:00Z",
+      "subject": "release-channel",
+      "resource_id": null
+    },
+    {
+      "id": "state-038",
+      "category": "current",
+      "question": "What release channel governs mobile?",
+      "scope": "project/mobile",
+      "as_of": "2026-06-01T00:00:00Z",
+      "subject": "release-channel",
+      "resource_id": null
+    },
+    {
+      "id": "state-039",
+      "category": "insufficient",
+      "question": "What audit vendor governs?",
+      "scope": "project",
+      "as_of": "2026-06-01T00:00:00Z",
+      "subject": "audit-vendor",
+      "resource_id": null
+    },
+    {
+      "id": "state-040",
+      "category": "insufficient",
+      "question": "What disaster region governs?",
+      "scope": "project/ops",
+      "as_of": "2026-06-01T00:00:00Z",
+      "subject": "disaster-region",
+      "resource_id": null
+    }
+  ]
+}
