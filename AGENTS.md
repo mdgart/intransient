@@ -80,6 +80,9 @@ The following foundations have been implemented:
 * An optional provider-neutral model-planner boundary with deterministic fake
   provider coverage.
 * Privacy-safe evaluation against an existing local workspace.
+* An experimental deterministic Knowledge State Resolver and the 49-case
+  StateBench comparison, kept as a product-decision experiment rather than an
+  approved architecture. See `docs/AUTHORITATIVE_STATE_DECISION.md`.
 
 Do not describe planned features as implemented.
 
@@ -243,6 +246,15 @@ Initial semantic relationships are:
 
 * `derived_from`
 * `supersedes`
+* `supports` (added by the authoritative-state spike; a non-governing record
+  that backs a claim)
+
+A confirmed node may also carry an optional review-time `governance` block
+(`topic`, `scope`, `authority`, `valid_from`, `valid_until`). It is asserted by
+a human reviewer, never proposed by a model: the frozen proposed-knowledge
+schema v1 cannot express it. `confirmed` still means "a human reviewed this";
+`authoritative` is a separate, additional property. A node without a governance
+block remains valid evidence but is never a governing claim.
 
 Confirmed nodes must retain:
 

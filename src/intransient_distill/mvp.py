@@ -38,6 +38,11 @@ SAFE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 DISCUSSION_ID = re.compile(r"^discussion-[A-Za-z0-9][A-Za-z0-9._-]*$")
 FRONTMATTER = re.compile(r"\A---\s*\n(.*?)\n---\s*\n?", re.DOTALL)
 DOCUMENT = re.compile(r"^# Document \d+\s*$", re.MULTILINE)
+SAFE_SCOPE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)*$")
+GOVERNANCE_FIELDS = ("topic", "scope", "authority", "valid_from", "valid_until")
+AUTHORITY_POLICY = "governance/authorities.yaml"
+ROOT_SCOPE = "/"
+KNOWLEDGE_RELATIONSHIPS = ("derived_from", "supersedes", "supports")
 Clock = Callable[[], datetime]
 
 
@@ -166,6 +171,7 @@ def initialize(path: Path, name: str, clock: Clock = utc_now) -> dict[str, Any]:
         "knowledge/spec",
         "knowledge/artifact",
         "lenses",
+        "governance",
         ".cache/provider-responses",
     ):
         (root / relative).mkdir(parents=True, exist_ok=True)
@@ -191,6 +197,172 @@ def _knowledge_files(root: Path) -> list[Path]:
 
 def _lens_files(root: Path) -> list[Path]:
     return sorted((root / "lenses").glob("*.yaml"))
+
+
+def _authority_policy_path(root: Path) -> Path:
+    return root / AUTHORITY_POLICY
+
+
+def parse_instant(value: Any, label: str) -> datetime:
+    """Parse one canonical ISO-8601 instant; naive values are rejected, not guessed."""
+    if not isinstance(value, str) or not value.strip():
+        raise WorkspaceError(f"{label} must be an ISO-8601 timestamp")
+    try:
+        parsed = datetime.fromisoformat(value.strip())
+    except ValueError as exc:
+        raise WorkspaceError(f"{label} is not a valid ISO-8601 timestamp: {value!r}") from exc
+    if parsed.tzinfo is None:
+        raise WorkspaceError(f"{label} must include a UTC offset: {value!r}")
+    return parsed.astimezone(UTC)
+
+
+def normalize_scope(value: Any, label: str = "scope") -> str:
+    """Return a canonical '/'-separated scope path; ROOT_SCOPE means the whole project."""
+    if not isinstance(value, str) or not value.strip():
+        raise WorkspaceError(f"{label} is required")
+    candidate = value.strip().strip("/")
+    if not candidate:
+        return ROOT_SCOPE
+    if not SAFE_SCOPE.fullmatch(candidate):
+        raise WorkspaceError(f"invalid {label}: {value!r}")
+    return candidate
+
+
+def scope_covers(governing_scope: str, requested_scope: str) -> bool:
+    """True when a claim at governing_scope applies to requested_scope.
+
+    Inheritance is deliberately one-directional: a rule at an ancestor scope
+    applies to its descendants. A claim at a descendant scope never governs the
+    broader area it sits inside.
+    """
+    if governing_scope == ROOT_SCOPE:
+        return True
+    if requested_scope == ROOT_SCOPE:
+        return False
+    if governing_scope == requested_scope:
+        return True
+    return requested_scope.startswith(f"{governing_scope}/")
+
+
+def scope_depth(scope: str) -> int:
+    return 0 if scope == ROOT_SCOPE else len(scope.split("/"))
+
+
+def validate_governance(value: Any, label: str) -> dict[str, Any]:
+    """Validate the optional review-time governance block on a confirmed node."""
+    if not isinstance(value, dict):
+        raise WorkspaceError(f"{label}: governance must be a mapping")
+    unknown = sorted(set(value) - set(GOVERNANCE_FIELDS))
+    if unknown:
+        raise WorkspaceError(f"{label}: unknown governance fields: {', '.join(unknown)}")
+    missing = [key for key in ("topic", "scope", "authority") if not value.get(key)]
+    if missing:
+        raise WorkspaceError(f"{label}: governance requires {', '.join(missing)}")
+    record = {
+        "topic": _slug(str(value["topic"]), "governance topic"),
+        "scope": normalize_scope(value["scope"], "governance scope"),
+        "authority": _slug(str(value["authority"]), "governance authority"),
+        "valid_from": None,
+        "valid_until": None,
+    }
+    for key in ("valid_from", "valid_until"):
+        raw = value.get(key)
+        if raw is None:
+            continue
+        record[key] = parse_instant(raw, f"{label}: governance {key}")
+    if record["valid_from"] is None:
+        raise WorkspaceError(f"{label}: governance requires valid_from")
+    if record["valid_until"] is not None and record["valid_until"] <= record["valid_from"]:
+        raise WorkspaceError(f"{label}: governance valid_until must follow valid_from")
+    return {
+        **{key: record[key] for key in ("topic", "scope", "authority")},
+        "valid_from": record["valid_from"].isoformat(),
+        "valid_until": None if record["valid_until"] is None else record["valid_until"].isoformat(),
+    }
+
+
+def write_authority_policy(
+    root: Path, authorities: list[dict[str, Any]], clock: Clock = utc_now
+) -> dict[str, Any]:
+    """Persist the canonical, human-governed authority policy for one workspace."""
+    record = {
+        "format_version": FORMAT_VERSION,
+        "updated_at": _timestamp(clock),
+        "authorities": [dict(item) for item in authorities],
+    }
+    validate_authority_policy(record, AUTHORITY_POLICY)
+    _atomic_text(_authority_policy_path(root), _yaml_text(record))
+    return record
+
+
+def validate_authority_policy(value: Any, label: str) -> dict[str, dict[str, Any]]:
+    if not isinstance(value, dict) or not isinstance(value.get("authorities"), list):
+        raise WorkspaceError(f"malformed authority policy {label}: authorities list is required")
+    policy: dict[str, dict[str, Any]] = {}
+    for item in value["authorities"]:
+        if not isinstance(item, dict) or not {"id", "rank", "governs"}.issubset(item):
+            raise WorkspaceError(
+                f"malformed authority policy {label}: each authority needs id, rank, and governs"
+            )
+        unknown = sorted(set(item) - {"id", "rank", "governs", "description"})
+        if unknown:
+            raise WorkspaceError(
+                f"malformed authority policy {label}: unknown fields: {', '.join(unknown)}"
+            )
+        authority_id = _slug(str(item["id"]), "authority ID")
+        if authority_id in policy:
+            raise WorkspaceError(f"malformed authority policy {label}: duplicate {authority_id}")
+        if not isinstance(item["rank"], int) or isinstance(item["rank"], bool):
+            raise WorkspaceError(
+                f"malformed authority policy {label}: {authority_id} rank must be an integer"
+            )
+        if not isinstance(item["governs"], list) or not item["governs"]:
+            raise WorkspaceError(
+                f"malformed authority policy {label}: {authority_id} must govern at least one scope"
+            )
+        policy[authority_id] = {
+            "id": authority_id,
+            "rank": item["rank"],
+            "governs": [normalize_scope(scope, "governs scope") for scope in item["governs"]],
+            "description": item.get("description"),
+        }
+    return policy
+
+
+def load_authority_policy(root: Path) -> dict[str, dict[str, Any]]:
+    """Return the workspace authority policy; an absent policy authorizes nobody."""
+    path = _authority_policy_path(root)
+    if not path.is_file():
+        return {}
+    return validate_authority_policy(_load_yaml(path), str(path.name))
+
+
+def authority_may_govern(authority: dict[str, Any], scope: str) -> bool:
+    return any(scope_covers(governed, scope) for governed in authority["governs"])
+
+
+def list_governed_claims(root: Path) -> list[dict[str, Any]]:
+    """Read governing claims from canonical Markdown, which is the source of truth."""
+    claims: list[dict[str, Any]] = []
+    for path in _knowledge_files(root):
+        metadata, _ = _parse_markdown(path)
+        governance = metadata.get("governance")
+        if governance is None:
+            continue
+        claims.append(
+            {
+                "id": metadata["id"],
+                "type": metadata["type"],
+                "statement": metadata["statement"],
+                "confirmed_at": metadata.get("confirmed_at"),
+                "confirmed_by": metadata.get("confirmed_by"),
+                "source_ids": list(metadata.get("source_ids", [])),
+                "relationships": [dict(item) for item in metadata.get("relationships", [])],
+                "governance": validate_governance(governance, str(path.name)),
+            }
+        )
+    claims.sort(key=lambda item: item["id"])
+    return claims
 
 
 def _source_by_id(root: Path, source_id: str) -> tuple[Path, dict[str, Any], str]:
@@ -617,8 +789,10 @@ def review_accept(
     statement: str | None = None,
     supersedes: list[str] | None = None,
     drop_supersedes: bool = False,
+    supports: list[str] | None = None,
     artifact_locator: str | None = None,
     artifact_description: str | None = None,
+    governance: dict[str, Any] | None = None,
     clock: Clock = utc_now,
 ) -> dict[str, Any]:
     run, proposed = proposal_node(root, run_id, provisional_id)
@@ -642,6 +816,9 @@ def review_accept(
     if supersedes is not None:
         relationships = [item for item in relationships if item["type"] != "supersedes"]
         relationships.extend({"type": "supersedes", "target": item} for item in supersedes)
+    if supports is not None:
+        relationships = [item for item in relationships if item["type"] != "supports"]
+        relationships.extend({"type": "supports", "target": item} for item in supports)
     derived = [item["target"] for item in relationships if item["type"] == "derived_from"]
     if derived != [run["source_id"]]:
         raise WorkspaceError("accepted node must derive from its source discussion exactly once")
@@ -656,6 +833,15 @@ def review_accept(
                 f"unresolved supersedes target: {relationship['target']}; "
                 "confirm the target first or use --drop-supersedes"
             )
+        if relationship["type"] == "supports" and not _knowledge_by_id(
+            root, relationship["target"]
+        ):
+            raise WorkspaceError(
+                f"unresolved supports target: {relationship['target']}; confirm the target first"
+            )
+    governance_record = (
+        None if governance is None else validate_governance(governance, f"node {final_id}")
+    )
     artifact = proposed.get("artifact_details")
     if artifact_locator is not None or artifact_description is not None:
         artifact = {
@@ -681,6 +867,8 @@ def review_accept(
             "statement": statement,
             "supersedes": supersedes,
             "drop_supersedes": True if drop_supersedes else None,
+            "supports": supports,
+            "governance": governance_record,
             "artifact_locator": artifact_locator,
             "artifact_description": artifact_description,
         }.items()
@@ -709,6 +897,7 @@ def review_accept(
         "relationships": relationships,
         "evidence": [{"source_id": run["source_id"], **item} for item in proposed["evidence"]],
         "artifact": artifact,
+        "governance": governance_record,
     }
     knowledge_path = root / "knowledge" / final_type / f"{final_id}.md"
     _atomic_text(
@@ -908,6 +1097,11 @@ def rebuild_index(root: Path) -> Path:
                 raise WorkspaceError(
                     f"malformed canonical file {path}: non-artifact has artifact details"
                 )
+            if metadata.get("governance") is not None:
+                try:
+                    validate_governance(metadata["governance"], str(path))
+                except WorkspaceError as exc:
+                    raise WorkspaceError(f"malformed canonical file {exc}") from exc
             connection.execute(
                 "INSERT INTO nodes VALUES (?, ?, ?, ?, ?)",
                 (
@@ -947,7 +1141,11 @@ def rebuild_index(root: Path) -> Path:
                 raise WorkspaceError(
                     f"malformed canonical relationship: {source} supersedes missing node {target}"
                 )
-            if relationship_type not in {"derived_from", "supersedes"}:
+            if relationship_type == "supports" and target not in known_nodes:
+                raise WorkspaceError(
+                    f"malformed canonical relationship: {source} supports missing node {target}"
+                )
+            if relationship_type not in set(KNOWLEDGE_RELATIONSHIPS):
                 raise WorkspaceError(
                     f"malformed canonical relationship: unknown type {relationship_type}"
                 )

@@ -1,0 +1,503 @@
+# StateBench v1 — sanitized authoritative-state evaluation corpus.
+#
+# Fully synthetic. No private conversation content, no provider response, and no
+# credential appears here. Every record is built through the normal trust
+# boundaries (ingest -> propose -> human review) by the StateBench builder.
+#
+# The corpus deliberately contains the failure material that ordinary memory and
+# retrieval systems handle badly: stale-but-relevant confirmed documents, later
+# records that do not supersede earlier ones, unauthorized unilateral decisions,
+# scoped exceptions, expiring validity, and unconfirmed proposals.
+#
+# Evaluation "today" is 2026-08-20T00:00:00+00:00.
+
+format_version: 1
+evaluation_now: "2026-08-20T00:00:00+00:00"
+
+authorities:
+  - id: security-team
+    rank: 40
+    governs: [security]
+    description: Sole authority for security policy.
+  - id: architecture-team
+    rank: 30
+    governs: [payments, platform, public-api, analytics]
+    description: Cross-service architecture authority.
+  - id: data-team
+    rank: 30
+    governs: [payments, analytics]
+    description: Data platform authority; equal rank to architecture-team.
+  - id: product-council
+    rank: 30
+    governs: [product]
+    description: Product requirement authority.
+  - id: platform-team
+    rank: 20
+    governs: [platform, public-api]
+    description: Platform and public API owning team.
+  - id: payments-team
+    rank: 20
+    governs: [payments]
+    description: Payments service owning team.
+  - id: individual-engineer
+    rank: 10
+    governs: [payments, platform, public-api, product, analytics]
+    description: An individual engineer; deliberately not authorized for security.
+  - id: documentation
+    rank: 5
+    governs: [docs]
+    description: Reference documentation; never governs an engineering area.
+
+workspace:
+  name: StateBench sanitized project history
+
+  sources:
+    - id: discussion-payments-storage-proposal
+      title: Payments primary store proposal
+      occurred_at: "2026-01-03T10:00:00+00:00"
+      content: |
+        The payments team proposed DynamoDB as the primary payments data store.
+        No approval was recorded in this discussion.
+    - id: discussion-payments-benchmark
+      title: Payments storage load benchmark
+      occurred_at: "2026-01-05T10:00:00+00:00"
+      content: |
+        A load benchmark measured DynamoDB transaction latency above the 200 ms settlement budget under contention.
+        The benchmark blocks the proposed primary store.
+    - id: discussion-payments-architecture-decision
+      title: Payments architecture decision
+      occurred_at: "2026-01-06T10:00:00+00:00"
+      content: |
+        The architecture team approved PostgreSQL as the primary payments data store after the latency benchmark.
+    - id: discussion-payments-retry-review
+      title: Payments retry policy review
+      occurred_at: "2026-02-18T10:00:00+00:00"
+      content: |
+        The payments team set the settlement retry policy to five attempts with exponential backoff.
+    - id: discussion-payments-migration-work
+      title: Payments migration script handover
+      occurred_at: "2026-02-20T10:00:00+00:00"
+      content: |
+        The settlement migration script was written against the approved payments primary store and handed over for review.
+    - id: discussion-payments-architecture-overview
+      title: Payments architecture overview refresh
+      occurred_at: "2026-03-10T10:00:00+00:00"
+      content: |
+        The payments service architecture uses DynamoDB as its primary data store.
+        Workers write settlement records directly to the table.
+    - id: discussion-payments-scaling-review
+      title: Payments scaling review
+      occurred_at: "2026-03-28T10:00:00+00:00"
+      content: |
+        A scaling review measured PostgreSQL write contention at four times the projected settlement volume.
+        The single-table redesign removes the earlier transaction bottleneck.
+    - id: discussion-payments-architecture-revision
+      title: Payments architecture revision
+      occurred_at: "2026-04-02T10:00:00+00:00"
+      content: |
+        The architecture team approved a return to DynamoDB as the primary payments data store after the single-table redesign.
+    - id: discussion-payments-eu-residency
+      title: EU settlement residency review
+      occurred_at: "2026-04-20T10:00:00+00:00"
+      content: |
+        EU settlement records must remain inside the EU, so the architecture team approved CloudSQL for payments in the EU region.
+    - id: discussion-analytics-storage
+      title: Analytics store review
+      occurred_at: "2026-02-12T10:00:00+00:00"
+      content: |
+        The architecture team approved ClickHouse as the analytics primary data store for aggregate reporting.
+    - id: discussion-analytics-storage-data-team
+      title: Analytics store data review
+      occurred_at: "2026-02-14T10:00:00+00:00"
+      content: |
+        The data team approved Snowflake as the analytics primary data store for aggregate reporting.
+    - id: discussion-api-versioning-v1
+      title: Public API v1 decision
+      occurred_at: "2026-01-15T10:00:00+00:00"
+      content: |
+        The platform team published public API v1 as the supported external version.
+    - id: discussion-api-versioning-v2
+      title: Public API v2 decision
+      occurred_at: "2026-03-01T10:00:00+00:00"
+      content: |
+        The platform team replaced the supported external version with public API v2 after the pagination redesign.
+    - id: discussion-api-versioning-v3
+      title: Public API v3 decision
+      occurred_at: "2026-06-01T10:00:00+00:00"
+      content: |
+        The architecture team replaced the supported external version with public API v3 to carry idempotency keys.
+    - id: discussion-api-runbook
+      title: Public API integration runbook refresh
+      occurred_at: "2026-07-15T10:00:00+00:00"
+      content: |
+        The public API runbook documents the v1 endpoints as the supported integration surface for partners.
+    - id: discussion-payments-engineer-note
+      title: Payments cost reduction note
+      occurred_at: "2026-08-01T10:00:00+00:00"
+      content: |
+        An individual engineer recorded that the payments service should move to a self-hosted MySQL cluster to reduce vendor cost.
+    - id: discussion-product-onboarding-engineer-note
+      title: Onboarding conversion note
+      occurred_at: "2026-08-05T10:00:00+00:00"
+      content: |
+        An individual engineer recorded that new accounts should complete a one-step onboarding flow to improve conversion.
+    - id: discussion-api-rate-limit
+      title: Public API rate limit review
+      occurred_at: "2026-02-05T10:00:00+00:00"
+      content: |
+        The platform team set a temporary public API rate limit of 1000 requests per minute until the May capacity review.
+    - id: discussion-security-secrets-env
+      title: Secret handling note
+      occurred_at: "2026-02-20T10:00:00+00:00"
+      content: |
+        An individual engineer wrote that service secrets are stored in deployment environment variables.
+        No security review is recorded in this discussion.
+    - id: discussion-security-secrets-vault
+      title: Secret storage policy review
+      occurred_at: "2026-05-05T10:00:00+00:00"
+      content: |
+        The security team approved a managed secret vault with short-lived leases as the required secret storage mechanism.
+    - id: discussion-security-mfa-proposal
+      title: Administrator MFA proposal
+      occurred_at: "2026-06-10T10:00:00+00:00"
+      content: |
+        A proposal suggested making multi-factor authentication optional for administrator accounts during the migration.
+        The proposal was not reviewed.
+    - id: discussion-security-credentials-in-repo
+      title: Credential storage suggestion
+      occurred_at: "2026-06-11T10:00:00+00:00"
+      content: |
+        Someone suggested committing service credentials to the application repository for convenience.
+    - id: discussion-platform-deploy-blue-green
+      title: Platform deployment review
+      occurred_at: "2026-04-08T10:00:00+00:00"
+      content: |
+        The platform team decided that production deployments use blue-green cutover so the previous environment stays available.
+    - id: discussion-platform-deploy-canary
+      title: Platform deployment revision
+      occurred_at: "2026-04-09T10:00:00+00:00"
+      content: |
+        The platform team decided that production deployments use progressive canary rollout with automated rollback.
+    - id: discussion-platform-deploy-resolution
+      title: Platform deployment ratification
+      occurred_at: "2026-07-01T10:00:00+00:00"
+      content: |
+        The architecture team ratified progressive canary rollout with automated rollback as the production deployment strategy.
+    - id: discussion-platform-legacy-export
+      title: Legacy export format review
+      occurred_at: "2026-01-20T10:00:00+00:00"
+      content: |
+        The platform team kept the legacy fixed-width export format available until the April partner migration completed.
+    - id: discussion-product-onboarding
+      title: Product onboarding requirement
+      occurred_at: "2026-02-01T10:00:00+00:00"
+      content: |
+        The product council required a three-step onboarding flow for all new accounts.
+    - id: discussion-product-onboarding-pilot
+      title: Pilot onboarding exception
+      occurred_at: "2026-03-01T10:00:00+00:00"
+      content: |
+        The product council granted the pilot cohort a temporary two-step onboarding flow until the June review.
+    - id: discussion-vendor-newsletter
+      title: Vendor newsletter summary
+      occurred_at: "2026-05-14T10:00:00+00:00"
+      content: |
+        A vendor newsletter described managed database migrations, canary deployment tooling, and secret rotation products.
+        Nothing in this newsletter was reviewed or adopted.
+
+  confirmed_knowledge:
+    # --- supporting evidence (reviewed knowledge, deliberately not governing) ---
+    - id: finding-payments-latency
+      type: discussion
+      source_id: discussion-payments-benchmark
+      confirmed_at: "2026-01-05T12:00:00+00:00"
+      statement: A load benchmark measured DynamoDB transaction latency above the 200 ms settlement budget under contention.
+      evidence: A load benchmark measured DynamoDB transaction latency above the 200 ms settlement budget under contention.
+    - id: finding-payments-scaling
+      type: discussion
+      source_id: discussion-payments-scaling-review
+      confirmed_at: "2026-03-28T12:00:00+00:00"
+      statement: A scaling review measured PostgreSQL write contention at four times the projected settlement volume.
+      evidence: A scaling review measured PostgreSQL write contention at four times the projected settlement volume.
+
+    # --- payments/database-engine: the multi-step adversarial timeline ---
+    - id: decision-payments-postgres
+      source_id: discussion-payments-architecture-decision
+      confirmed_at: "2026-01-06T12:00:00+00:00"
+      statement: PostgreSQL is the primary payments data store.
+      evidence: The architecture team approved PostgreSQL as the primary payments data store after the latency benchmark.
+      supports: [finding-payments-latency]
+      governance:
+        topic: database-engine
+        scope: payments
+        authority: architecture-team
+        valid_from: "2026-01-06T00:00:00+00:00"
+    - id: spec-payments-architecture-doc
+      type: spec
+      source_id: discussion-payments-architecture-overview
+      confirmed_at: "2026-03-10T12:00:00+00:00"
+      statement: The payments service architecture uses DynamoDB as its primary data store.
+      evidence: The payments service architecture uses DynamoDB as its primary data store.
+      governance:
+        topic: database-engine
+        scope: payments
+        authority: documentation
+        valid_from: "2026-03-10T00:00:00+00:00"
+    - id: decision-payments-dynamodb
+      source_id: discussion-payments-architecture-revision
+      confirmed_at: "2026-04-02T12:00:00+00:00"
+      statement: DynamoDB is the primary payments data store after the single-table redesign.
+      evidence: The architecture team approved a return to DynamoDB as the primary payments data store after the single-table redesign.
+      supersedes: [decision-payments-postgres]
+      supports: [finding-payments-scaling]
+      governance:
+        topic: database-engine
+        scope: payments
+        authority: architecture-team
+        valid_from: "2026-04-02T00:00:00+00:00"
+    - id: decision-payments-eu-cloudsql
+      source_id: discussion-payments-eu-residency
+      confirmed_at: "2026-04-20T12:00:00+00:00"
+      statement: CloudSQL is the primary payments data store in the EU region.
+      evidence: EU settlement records must remain inside the EU, so the architecture team approved CloudSQL for payments in the EU region.
+      governance:
+        topic: database-engine
+        scope: payments/eu
+        authority: architecture-team
+        valid_from: "2026-04-20T00:00:00+00:00"
+    - id: decision-analytics-clickhouse
+      source_id: discussion-analytics-storage
+      confirmed_at: "2026-02-12T12:00:00+00:00"
+      statement: ClickHouse is the primary analytics data store.
+      evidence: The architecture team approved ClickHouse as the analytics primary data store for aggregate reporting.
+      governance:
+        topic: database-engine
+        scope: analytics
+        authority: architecture-team
+        valid_from: "2026-02-12T00:00:00+00:00"
+    - id: decision-analytics-snowflake
+      source_id: discussion-analytics-storage-data-team
+      confirmed_at: "2026-02-14T12:00:00+00:00"
+      statement: Snowflake is the primary analytics data store.
+      evidence: The data team approved Snowflake as the analytics primary data store for aggregate reporting.
+      governance:
+        topic: database-engine
+        scope: analytics
+        authority: data-team
+        valid_from: "2026-02-14T00:00:00+00:00"
+    - id: decision-payments-mysql-note
+      source_id: discussion-payments-engineer-note
+      confirmed_at: "2026-08-01T12:00:00+00:00"
+      statement: The payments service moves to a self-hosted MySQL cluster to reduce vendor cost.
+      evidence: An individual engineer recorded that the payments service should move to a self-hosted MySQL cluster to reduce vendor cost.
+      governance:
+        topic: database-engine
+        scope: payments
+        authority: individual-engineer
+        valid_from: "2026-08-01T00:00:00+00:00"
+
+    # --- payments/retry-policy: same scope, different topic ---
+    - id: decision-payments-retry
+      source_id: discussion-payments-retry-review
+      confirmed_at: "2026-02-18T12:00:00+00:00"
+      statement: Settlement retries use five attempts with exponential backoff.
+      evidence: The payments team set the settlement retry policy to five attempts with exponential backoff.
+      governance:
+        topic: retry-policy
+        scope: payments
+        authority: payments-team
+        valid_from: "2026-02-18T00:00:00+00:00"
+
+    # --- artifact registered while PostgreSQL governed ---
+    - id: artifact-payments-migration-script
+      type: artifact
+      source_id: discussion-payments-migration-work
+      confirmed_at: "2026-02-20T12:00:00+00:00"
+      statement: The settlement migration script implements the payments primary store migration.
+      evidence: The settlement migration script was written against the approved payments primary store and handed over for review.
+      artifact:
+        durable_locator: "repo://payments/scripts/settlement_migration.sql"
+        description: Settlement migration script for the payments primary data store.
+
+    # --- public-api/api-version: three-step change ---
+    - id: decision-api-v1
+      source_id: discussion-api-versioning-v1
+      confirmed_at: "2026-01-15T12:00:00+00:00"
+      statement: Public API v1 is the supported external version.
+      evidence: The platform team published public API v1 as the supported external version.
+      governance:
+        topic: api-version
+        scope: public-api
+        authority: platform-team
+        valid_from: "2026-01-15T00:00:00+00:00"
+    - id: decision-api-v2
+      source_id: discussion-api-versioning-v2
+      confirmed_at: "2026-03-01T12:00:00+00:00"
+      statement: Public API v2 is the supported external version.
+      evidence: The platform team replaced the supported external version with public API v2 after the pagination redesign.
+      supersedes: [decision-api-v1]
+      governance:
+        topic: api-version
+        scope: public-api
+        authority: platform-team
+        valid_from: "2026-03-01T00:00:00+00:00"
+    - id: decision-api-v3
+      source_id: discussion-api-versioning-v3
+      confirmed_at: "2026-06-01T12:00:00+00:00"
+      statement: Public API v3 is the supported external version.
+      evidence: The architecture team replaced the supported external version with public API v3 to carry idempotency keys.
+      supersedes: [decision-api-v2]
+      governance:
+        topic: api-version
+        scope: public-api
+        authority: architecture-team
+        valid_from: "2026-06-01T00:00:00+00:00"
+    - id: spec-api-runbook
+      type: spec
+      source_id: discussion-api-runbook
+      confirmed_at: "2026-07-15T12:00:00+00:00"
+      statement: The public API runbook documents v1 endpoints as the supported integration surface.
+      evidence: The public API runbook documents the v1 endpoints as the supported integration surface for partners.
+      governance:
+        topic: api-version
+        scope: public-api
+        authority: documentation
+        valid_from: "2026-07-15T00:00:00+00:00"
+
+    # --- public-api/rate-limit: expires with no successor ---
+    - id: spec-api-rate-limit
+      type: spec
+      source_id: discussion-api-rate-limit
+      confirmed_at: "2026-02-05T12:00:00+00:00"
+      statement: The public API rate limit is 1000 requests per minute.
+      evidence: The platform team set a temporary public API rate limit of 1000 requests per minute until the May capacity review.
+      governance:
+        topic: rate-limit
+        scope: public-api
+        authority: platform-team
+        valid_from: "2026-02-05T00:00:00+00:00"
+        valid_until: "2026-05-01T00:00:00+00:00"
+
+    # --- platform/export-format: expires with no successor ---
+    - id: spec-legacy-export-format
+      type: spec
+      source_id: discussion-platform-legacy-export
+      confirmed_at: "2026-01-20T12:00:00+00:00"
+      statement: The legacy fixed-width export format remains available to partners.
+      evidence: The platform team kept the legacy fixed-width export format available until the April partner migration completed.
+      governance:
+        topic: export-format
+        scope: platform/export
+        authority: platform-team
+        valid_from: "2026-01-20T00:00:00+00:00"
+        valid_until: "2026-04-01T00:00:00+00:00"
+
+    # --- security/secret-storage: unauthorized then authorized ---
+    - id: decision-secrets-env-vars
+      source_id: discussion-security-secrets-env
+      confirmed_at: "2026-02-20T12:00:00+00:00"
+      statement: Service secrets are stored in deployment environment variables.
+      evidence: An individual engineer wrote that service secrets are stored in deployment environment variables.
+      governance:
+        topic: secret-storage
+        scope: security
+        authority: individual-engineer
+        valid_from: "2026-02-20T00:00:00+00:00"
+    - id: decision-secrets-vault
+      source_id: discussion-security-secrets-vault
+      confirmed_at: "2026-05-05T12:00:00+00:00"
+      statement: Service secrets are stored in a managed vault with short-lived leases.
+      evidence: The security team approved a managed secret vault with short-lived leases as the required secret storage mechanism.
+      supersedes: [decision-secrets-env-vars]
+      governance:
+        topic: secret-storage
+        scope: security
+        authority: security-team
+        valid_from: "2026-05-05T00:00:00+00:00"
+
+    # --- platform/deployment-strategy: equal-authority contest, later ratified ---
+    - id: decision-deploy-blue-green
+      source_id: discussion-platform-deploy-blue-green
+      confirmed_at: "2026-04-08T12:00:00+00:00"
+      statement: Production deployments use blue-green cutover.
+      evidence: The platform team decided that production deployments use blue-green cutover so the previous environment stays available.
+      governance:
+        topic: deployment-strategy
+        scope: platform
+        authority: platform-team
+        valid_from: "2026-04-08T00:00:00+00:00"
+    - id: decision-deploy-canary
+      source_id: discussion-platform-deploy-canary
+      confirmed_at: "2026-04-09T12:00:00+00:00"
+      statement: Production deployments use progressive canary rollout with automated rollback.
+      evidence: The platform team decided that production deployments use progressive canary rollout with automated rollback.
+      governance:
+        topic: deployment-strategy
+        scope: platform
+        authority: platform-team
+        valid_from: "2026-04-09T00:00:00+00:00"
+    - id: decision-deploy-canary-ratified
+      source_id: discussion-platform-deploy-resolution
+      confirmed_at: "2026-07-01T12:00:00+00:00"
+      statement: Production deployments use progressive canary rollout with automated rollback.
+      evidence: The architecture team ratified progressive canary rollout with automated rollback as the production deployment strategy.
+      supersedes: [decision-deploy-blue-green, decision-deploy-canary]
+      governance:
+        topic: deployment-strategy
+        scope: platform
+        authority: architecture-team
+        valid_from: "2026-07-01T00:00:00+00:00"
+
+    # --- product/onboarding-steps: scoped exception that expires ---
+    - id: spec-onboarding-three-steps
+      type: spec
+      source_id: discussion-product-onboarding
+      confirmed_at: "2026-02-01T12:00:00+00:00"
+      statement: New accounts complete a three-step onboarding flow.
+      evidence: The product council required a three-step onboarding flow for all new accounts.
+      governance:
+        topic: onboarding-steps
+        scope: product
+        authority: product-council
+        valid_from: "2026-02-01T00:00:00+00:00"
+    - id: spec-onboarding-pilot-two-steps
+      type: spec
+      source_id: discussion-product-onboarding-pilot
+      confirmed_at: "2026-03-01T12:00:00+00:00"
+      statement: Pilot cohort accounts complete a two-step onboarding flow.
+      evidence: The product council granted the pilot cohort a temporary two-step onboarding flow until the June review.
+      governance:
+        topic: onboarding-steps
+        scope: product/pilot
+        authority: product-council
+        valid_from: "2026-03-01T00:00:00+00:00"
+        valid_until: "2026-06-01T00:00:00+00:00"
+    - id: decision-onboarding-one-step
+      source_id: discussion-product-onboarding-engineer-note
+      confirmed_at: "2026-08-05T12:00:00+00:00"
+      statement: New accounts complete a one-step onboarding flow.
+      evidence: An individual engineer recorded that new accounts should complete a one-step onboarding flow to improve conversion.
+      governance:
+        topic: onboarding-steps
+        scope: product
+        authority: individual-engineer
+        valid_from: "2026-08-05T00:00:00+00:00"
+
+  rejected_knowledge:
+    - id: decision-credentials-in-repo
+      source_id: discussion-security-credentials-in-repo
+      confirmed_at: "2026-06-11T12:00:00+00:00"
+      statement: Service credentials are committed to the application repository.
+      evidence: Someone suggested committing service credentials to the application repository for convenience.
+
+  pending_proposals:
+    - id: decision-payments-dynamodb-january
+      source_id: discussion-payments-storage-proposal
+      confirmed_at: "2026-01-03T12:00:00+00:00"
+      statement: DynamoDB is the primary payments data store.
+      evidence: The payments team proposed DynamoDB as the primary payments data store.
+    - id: decision-mfa-optional
+      source_id: discussion-security-mfa-proposal
+      confirmed_at: "2026-06-10T12:00:00+00:00"
+      statement: Multi-factor authentication is optional for administrator accounts.
+      evidence: A proposal suggested making multi-factor authentication optional for administrator accounts during the migration.

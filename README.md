@@ -53,6 +53,10 @@ versioned Evidence Bundle for external consumers.
   state machine, explicit insufficiency, and grounded answer boundary
 - [Evidence Resolver demo](docs/EVIDENCE_RESOLVER_DEMO.md): executable
   KnowledgeRequest → EvidenceBundle checkpoint and consumer boundary
+- [Authoritative state decision](docs/AUTHORITATIVE_STATE_DECISION.md): the
+  49-case StateBench comparison, complexity findings, and continuation decision
+- [Authoritative state spike design](docs/AUTHORITATIVE_STATE_SPIKE_DESIGN.md):
+  reuse analysis and the minimum governance semantics under test
 - [Seed corpus](eval/corpus/001-planning-exchange.md): initial smoke-test input
 - [Ground truth](eval/ground-truth/001-planning-exchange.yaml): labels written
   independently of a distiller output
@@ -104,6 +108,31 @@ automatically. See [Browser capture](docs/BROWSER_CAPTURE.md) for security,
 setup, limitations, and troubleshooting. The minimal explicit-pinning runtime
 for the canonical [Knowledge Lens](docs/KNOWLEDGE_LENS.md) decision is now part
 of the Active Memory Navigation spike.
+
+A separate product-decision experiment tests whether explicit authority,
+scope, time, and conflict semantics can resolve which reviewed project state
+governs a request. It adds an optional review-time `governance` block
+(`topic`, `scope`, `authority`, `valid_from`, `valid_until`), a flat workspace
+authority policy, one `supports` relationship, and a deterministic
+`KnowledgeStateResolver` that wraps the Evidence Resolver and returns `current`,
+`contested`, `superseded`, or `insufficient`. Governance is asserted only by a
+human at review time; the frozen proposal schema cannot express it, so a model
+cannot claim authority for its own output.
+
+On the 49-case sanitized StateBench corpus the state resolver answered 47/49
+governing-state questions correctly with zero stale-state leakage, against
+22/49 for a reviewed decision graph with supersession and `confirmed_at` as-of
+support, and 15/49 for relevance-plus-recency retrieval. The evaluation is
+offline and makes no provider call. The recommendation is **Continue**, with the
+explicit caveat that the workflow/data moat is unproven: the result depends on
+governance annotations that no real project has yet been asked to produce. See
+the [decision report](docs/AUTHORITATIVE_STATE_DECISION.md).
+
+```sh
+intransient state bench
+intransient state resolve "Which database governs the payments service?" \
+  --scope payments --workspace ./my-project
+```
 
 The current spike adds an explicitly activated **Collect reachable conversation
 (Experimental)** workflow for long or virtualized ChatGPT conversations. It

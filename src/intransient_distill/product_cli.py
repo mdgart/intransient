@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any, BinaryIO
 
@@ -15,6 +16,7 @@ from .evidence_resolver import (
     EvidenceResolverConfig,
     KnowledgeRequest,
 )
+from .knowledge_state import KnowledgeStateResolver, StateRequest
 from .mvp import (
     WorkspaceCaptureService,
     WorkspaceError,
@@ -57,6 +59,11 @@ from .navigation_provider import (
 )
 from .navigation_v2 import NavigationControllerV2, NavigationV2Config
 from .receiver import DEFAULT_RECEIVER_PORT, ReceiverError, start_receiver
+from .statebench import (
+    render_statebench_report,
+    run_statebench,
+    write_statebench_reports,
+)
 from .validation import ValidationError
 
 
@@ -266,6 +273,22 @@ def _parser() -> argparse.ArgumentParser:
         default="offline",
     )
     memory_evaluate_workspace.add_argument("--model", default=DEFAULT_NAVIGATION_MODEL)
+
+    state = commands.add_parser("state").add_subparsers(dest="action", required=True)
+    state_resolve = state.add_parser("resolve")
+    state_resolve.add_argument("question")
+    state_resolve.add_argument("--scope")
+    state_resolve.add_argument("--topic")
+    state_resolve.add_argument("--as-of")
+    state_resolve.add_argument("--lens")
+    state_resolve.add_argument("--format", choices=("human", "json"), default="human")
+    _workspace_argument(state_resolve)
+    state_bench = state.add_parser("bench")
+    state_bench.add_argument("--corpus", type=Path, default=Path("eval/statebench/corpus.yaml"))
+    state_bench.add_argument(
+        "--ground-truth", type=Path, default=Path("eval/statebench/ground-truth.yaml")
+    )
+    state_bench.add_argument("--output-dir", type=Path, default=Path("eval/private/statebench"))
     return parser
 
 
@@ -292,6 +315,39 @@ def _print_source(value: dict[str, Any], as_json: bool = False) -> None:
     _print(metadata)
     print("\n--- transcript ---\n")
     print(transcript)
+
+
+def _print_resolved_state(value: dict[str, Any]) -> None:
+    print(f"Resolved State Bundle v{value['format_version']}")
+    print(f"Resolution: {value['resolution']} ({value['reason']})")
+    print(f"Scope: {value['scope']}   Topic: {value['topic']}   As of: {value['as_of']}")
+    governing = value["governing_claim"]
+    if governing is not None:
+        label = "Last governing claim" if value["resolution"] == "superseded" else "Governing claim"
+        print(f"{label}: {governing['resource_id']} — {governing['statement']}")
+        print(f"  claim scope: {governing['scope']}")
+    for claim in value["contested_claims"]:
+        print(f"Contested: {claim['resource_id']} ({claim['authority']}) — {claim['statement']}")
+    authority = value["authority"]
+    if authority is not None:
+        print(f"Authority: {authority['source']} (rank {authority['rank']})")
+        print(f"  approved by {authority['approved_by']} at {authority['approved_at']}")
+    validity = value["validity"]
+    if validity is not None:
+        print(
+            f"Validity: {validity['valid_from']} -> {validity['effective_until'] or 'open-ended'}"
+        )
+    if value["supporting_evidence"]:
+        print("Supporting evidence: " + ", ".join(value["supporting_evidence"]))
+    if value["supersedes"]:
+        print("Supersedes: " + ", ".join(value["supersedes"]))
+    if value["excluded"]:
+        print("Must not be treated as governing:")
+        for item in value["excluded"]:
+            print(f"  - {item['resource_id']} ({item['reason']}, authority {item['authority']})")
+    print("\n--- Non-authoritative diagnostics ---")
+    for item in value["diagnostics"]:
+        print(f"  {item}")
 
 
 def _print_evidence_resolution(value: dict[str, Any]) -> None:
@@ -365,6 +421,15 @@ def main(argv: list[str] | None = None, stdin: BinaryIO | None = None) -> int:
             paths = write_evaluation_reports(report, args.output_dir)
             _print(report if args.as_json else {"reports": paths, "summary": report["summary"]})
             return 0
+        if args.command == "state" and args.action == "bench":
+            with tempfile.TemporaryDirectory(prefix="statebench-") as temporary:
+                report = run_statebench(
+                    args.corpus, args.ground_truth, Path(temporary) / "workspace"
+                )
+            written = write_statebench_reports(report, args.output_dir)
+            print(render_statebench_report(report))
+            print(f"JSON report: {written['json']}")
+            return 0
         root = resolve_workspace(args.workspace)
         if args.command == "memory" and args.action == "evaluate-workspace":
             factory = None
@@ -383,6 +448,22 @@ def main(argv: list[str] | None = None, stdin: BinaryIO | None = None) -> int:
             )
             paths = write_evaluation_reports(report, args.output_dir)
             _print(report if args.as_json else {"reports": paths, "summary": report["summary"]})
+            return 0
+        if args.command == "state" and args.action == "resolve":
+            root = resolve_workspace(args.workspace)
+            bundle = KnowledgeStateResolver(MemoryNavigationService(root)).resolve(
+                StateRequest(
+                    args.question,
+                    scope=args.scope,
+                    topic=args.topic,
+                    as_of=args.as_of,
+                    lens_id=args.lens,
+                )
+            )
+            if args.format == "json" or args.as_json:
+                print(bundle.to_json())
+            else:
+                _print_resolved_state(bundle.to_dict())
             return 0
         if args.command == "receiver":
             start_receiver(root, args.port, args.pairing_token)

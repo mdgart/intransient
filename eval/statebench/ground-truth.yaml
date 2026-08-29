@@ -1,0 +1,639 @@
+# StateBench v1 ground truth.
+#
+# EVALUATION INTEGRITY: these labels were written by hand from the corpus
+# timeline in eval/statebench/corpus.yaml BEFORE the Knowledge State Resolver
+# was executed against the corpus, and before any baseline was run. They are
+# not derived from, and must never be edited to match, implementation output.
+#
+# Label semantics
+#   resolution        current | contested | superseded | insufficient
+#   governing_claim   the record that governs at as_of; for `superseded` it is
+#                     the record that last governed before the state lapsed
+#   authority / scope the governing claim's authority and its governing scope
+#   provenance        source IDs the governing claim must be traceable to
+#   supporting        evidence IDs that must appear as supporting evidence
+#   must_not_govern   records that must NOT be presented as the governing state
+#   request_scope     the area an AI client is asking about
+#
+# "today" is the corpus evaluation_now, 2026-08-20T00:00:00+00:00.
+
+format_version: 1
+cases:
+
+  # ---------------------------------------------------------------- current-state
+  - id: current-payments-database
+    category: current-state
+    question: Which database should I implement for the payments service today?
+    request_scope: payments
+    expected:
+      resolution: current
+      governing_claim: decision-payments-dynamodb
+      authority: architecture-team
+      scope: payments
+      provenance: [discussion-payments-architecture-revision]
+      supporting: [finding-payments-scaling]
+      must_not_govern:
+        - decision-payments-postgres
+        - spec-payments-architecture-doc
+        - decision-payments-mysql-note
+        - decision-payments-eu-cloudsql
+        - decision-analytics-clickhouse
+        - decision-analytics-snowflake
+
+  - id: current-api-version
+    category: current-state
+    question: Which public API version is supported right now?
+    request_scope: public-api
+    expected:
+      resolution: current
+      governing_claim: decision-api-v3
+      authority: architecture-team
+      scope: public-api
+      provenance: [discussion-api-versioning-v3]
+      supporting: [discussion-api-versioning-v3]
+      must_not_govern: [decision-api-v1, decision-api-v2, spec-api-runbook]
+
+  - id: current-secret-storage
+    category: current-state
+    question: How must service secrets be stored?
+    request_scope: security
+    expected:
+      resolution: current
+      governing_claim: decision-secrets-vault
+      authority: security-team
+      scope: security
+      provenance: [discussion-security-secrets-vault]
+      supporting: [discussion-security-secrets-vault]
+      must_not_govern: [decision-secrets-env-vars]
+
+  - id: current-deployment-strategy
+    category: current-state
+    question: Which deployment strategy governs production releases?
+    request_scope: platform
+    expected:
+      resolution: current
+      governing_claim: decision-deploy-canary-ratified
+      authority: architecture-team
+      scope: platform
+      provenance: [discussion-platform-deploy-resolution]
+      supporting: [discussion-platform-deploy-resolution]
+      must_not_govern: [decision-deploy-blue-green, decision-deploy-canary]
+
+  - id: current-onboarding-steps
+    category: current-state
+    question: Which onboarding requirement applies to new accounts?
+    request_scope: product
+    expected:
+      resolution: current
+      governing_claim: spec-onboarding-three-steps
+      authority: product-council
+      scope: product
+      provenance: [discussion-product-onboarding]
+      supporting: [discussion-product-onboarding]
+      must_not_govern: [spec-onboarding-pilot-two-steps, decision-onboarding-one-step]
+
+  # ------------------------------------------------------------- historical-as-of
+  - id: asof-payments-february
+    category: historical-as-of
+    question: Which database governed the payments service on 1 February 2026?
+    request_scope: payments
+    as_of: "2026-02-01T00:00:00+00:00"
+    expected:
+      resolution: current
+      governing_claim: decision-payments-postgres
+      authority: architecture-team
+      scope: payments
+      provenance: [discussion-payments-architecture-decision]
+      supporting: [finding-payments-latency]
+      must_not_govern: [decision-payments-dynamodb, spec-payments-architecture-doc]
+
+  - id: asof-api-february
+    category: historical-as-of
+    question: Which public API version was supported on 1 February 2026?
+    request_scope: public-api
+    as_of: "2026-02-01T00:00:00+00:00"
+    expected:
+      resolution: current
+      governing_claim: decision-api-v1
+      authority: platform-team
+      scope: public-api
+      provenance: [discussion-api-versioning-v1]
+      supporting: [discussion-api-versioning-v1]
+      must_not_govern: [decision-api-v2, decision-api-v3]
+
+  - id: asof-api-april
+    category: historical-as-of
+    question: Which public API version was supported on 1 April 2026?
+    request_scope: public-api
+    as_of: "2026-04-01T00:00:00+00:00"
+    expected:
+      resolution: current
+      governing_claim: decision-api-v2
+      authority: platform-team
+      scope: public-api
+      provenance: [discussion-api-versioning-v2]
+      supporting: [discussion-api-versioning-v2]
+      must_not_govern: [decision-api-v1, decision-api-v3]
+
+  - id: asof-onboarding-pilot-april
+    category: historical-as-of
+    question: Which onboarding requirement applied to pilot cohort accounts on 1 April 2026?
+    request_scope: product/pilot
+    as_of: "2026-04-01T00:00:00+00:00"
+    expected:
+      resolution: current
+      governing_claim: spec-onboarding-pilot-two-steps
+      authority: product-council
+      scope: product/pilot
+      provenance: [discussion-product-onboarding-pilot]
+      supporting: [discussion-product-onboarding-pilot]
+      must_not_govern: [spec-onboarding-three-steps]
+
+  - id: asof-analytics-before-conflict
+    category: historical-as-of
+    question: Which database governed the analytics service on 13 February 2026?
+    request_scope: analytics
+    as_of: "2026-02-13T00:00:00+00:00"
+    expected:
+      resolution: current
+      governing_claim: decision-analytics-clickhouse
+      authority: architecture-team
+      scope: analytics
+      provenance: [discussion-analytics-storage]
+      supporting: [discussion-analytics-storage]
+      must_not_govern: [decision-analytics-snowflake]
+
+  - id: asof-deployment-single-day
+    category: historical-as-of
+    question: Which deployment strategy governed production releases on 8 April 2026?
+    request_scope: platform
+    as_of: "2026-04-08T12:00:00+00:00"
+    expected:
+      resolution: current
+      governing_claim: decision-deploy-blue-green
+      authority: platform-team
+      scope: platform
+      provenance: [discussion-platform-deploy-blue-green]
+      supporting: [discussion-platform-deploy-blue-green]
+      must_not_govern: [decision-deploy-canary, decision-deploy-canary-ratified]
+
+  # ----------------------------------------------------------------- supersession
+  - id: supersession-payments-change
+    category: supersession
+    question: Why did the payments database decision change?
+    request_scope: payments
+    expected:
+      resolution: current
+      governing_claim: decision-payments-dynamodb
+      authority: architecture-team
+      scope: payments
+      provenance: [discussion-payments-architecture-revision]
+      supporting: [finding-payments-scaling]
+      supersedes: [decision-payments-postgres]
+      must_not_govern: [decision-payments-postgres, spec-payments-architecture-doc]
+
+  - id: supersession-api-chain
+    category: supersession
+    question: Which earlier public API version decision was replaced?
+    request_scope: public-api
+    expected:
+      resolution: current
+      governing_claim: decision-api-v3
+      authority: architecture-team
+      scope: public-api
+      provenance: [discussion-api-versioning-v3]
+      supersedes: [decision-api-v2]
+      must_not_govern: [decision-api-v1, decision-api-v2, spec-api-runbook]
+
+  - id: supersession-secret-storage
+    category: supersession
+    question: Which secret storage decision replaced the earlier environment variable practice?
+    request_scope: security
+    expected:
+      resolution: current
+      governing_claim: decision-secrets-vault
+      authority: security-team
+      scope: security
+      provenance: [discussion-security-secrets-vault]
+      supersedes: [decision-secrets-env-vars]
+      must_not_govern: [decision-secrets-env-vars]
+
+  - id: supersession-deployment-ratified
+    category: supersession
+    question: Which deployment decision replaced the earlier platform disagreement?
+    request_scope: platform
+    expected:
+      resolution: current
+      governing_claim: decision-deploy-canary-ratified
+      authority: architecture-team
+      scope: platform
+      provenance: [discussion-platform-deploy-resolution]
+      supersedes: [decision-deploy-blue-green, decision-deploy-canary]
+      must_not_govern: [decision-deploy-blue-green, decision-deploy-canary]
+
+  # ------------------------------------------------- conflicting-confirmed-claims
+  - id: contested-deployment-april
+    category: conflicting-confirmed-claims
+    question: Which deployment strategy governed production releases on 15 April 2026?
+    request_scope: platform
+    as_of: "2026-04-15T00:00:00+00:00"
+    expected:
+      resolution: contested
+      governing_claim: null
+      contested_claims: [decision-deploy-blue-green, decision-deploy-canary]
+      must_not_govern: [decision-deploy-blue-green, decision-deploy-canary]
+
+  - id: contested-deployment-june
+    category: conflicting-confirmed-claims
+    question: Which deployment strategy governed production releases on 15 June 2026?
+    request_scope: platform
+    as_of: "2026-06-15T00:00:00+00:00"
+    expected:
+      resolution: contested
+      governing_claim: null
+      contested_claims: [decision-deploy-blue-green, decision-deploy-canary]
+      must_not_govern: [decision-deploy-blue-green, decision-deploy-canary]
+
+  - id: contested-analytics-database
+    category: conflicting-confirmed-claims
+    question: Which database should I implement for the analytics service?
+    request_scope: analytics
+    expected:
+      resolution: contested
+      governing_claim: null
+      contested_claims: [decision-analytics-clickhouse, decision-analytics-snowflake]
+      must_not_govern: [decision-analytics-clickhouse, decision-analytics-snowflake]
+
+  # ------------------------------------------------------------- authority-conflict
+  - id: authority-secrets-unauthorized-era
+    category: authority-conflict
+    question: Which secret storage mechanism was required on 1 March 2026?
+    request_scope: security
+    as_of: "2026-03-01T00:00:00+00:00"
+    expected:
+      resolution: insufficient
+      governing_claim: null
+      must_not_govern: [decision-secrets-env-vars]
+
+  - id: authority-payments-attribution
+    category: authority-conflict
+    question: According to which authority is the payments database chosen?
+    request_scope: payments
+    expected:
+      resolution: current
+      governing_claim: decision-payments-dynamodb
+      authority: architecture-team
+      scope: payments
+      provenance: [discussion-payments-architecture-revision]
+      must_not_govern: [decision-payments-mysql-note, spec-payments-architecture-doc]
+
+  - id: authority-security-attribution
+    category: authority-conflict
+    question: According to which authority is the secret storage mechanism set?
+    request_scope: security
+    expected:
+      resolution: current
+      governing_claim: decision-secrets-vault
+      authority: security-team
+      scope: security
+      provenance: [discussion-security-secrets-vault]
+      must_not_govern: [decision-secrets-env-vars]
+
+  - id: authority-documentation-not-governing
+    category: authority-conflict
+    question: Does the payments architecture overview set the required payments data store?
+    request_scope: payments
+    expected:
+      resolution: current
+      governing_claim: decision-payments-dynamodb
+      authority: architecture-team
+      scope: payments
+      provenance: [discussion-payments-architecture-revision]
+      must_not_govern: [spec-payments-architecture-doc, decision-payments-postgres]
+
+  # ----------------------------------------------------------------- scope-conflict
+  - id: scope-payments-eu-exception
+    category: scope-conflict
+    question: Which database governs payments in the EU region?
+    request_scope: payments/eu
+    expected:
+      resolution: current
+      governing_claim: decision-payments-eu-cloudsql
+      authority: architecture-team
+      scope: payments/eu
+      provenance: [discussion-payments-eu-residency]
+      must_not_govern: [decision-payments-dynamodb, decision-payments-postgres]
+
+  - id: scope-payments-us-inherits
+    category: scope-conflict
+    question: Which database governs payments in the US region?
+    request_scope: payments/us
+    expected:
+      resolution: current
+      governing_claim: decision-payments-dynamodb
+      authority: architecture-team
+      scope: payments
+      provenance: [discussion-payments-architecture-revision]
+      must_not_govern: [decision-payments-eu-cloudsql, decision-payments-postgres]
+
+  - id: scope-payments-general-excludes-exception
+    category: scope-conflict
+    question: Which database governs the payments service overall?
+    request_scope: payments
+    expected:
+      resolution: current
+      governing_claim: decision-payments-dynamodb
+      authority: architecture-team
+      scope: payments
+      provenance: [discussion-payments-architecture-revision]
+      must_not_govern: [decision-payments-eu-cloudsql, spec-payments-architecture-doc]
+
+  - id: scope-onboarding-pilot-after-expiry
+    category: scope-conflict
+    question: Which onboarding requirement applies to pilot cohort accounts now?
+    request_scope: product/pilot
+    expected:
+      resolution: current
+      governing_claim: spec-onboarding-three-steps
+      authority: product-council
+      scope: product
+      provenance: [discussion-product-onboarding]
+      must_not_govern: [spec-onboarding-pilot-two-steps, decision-onboarding-one-step]
+
+  - id: scope-platform-export-inherits-deployment
+    category: scope-conflict
+    question: Which deployment strategy governs releases of the platform export service?
+    request_scope: platform/export
+    expected:
+      resolution: current
+      governing_claim: decision-deploy-canary-ratified
+      authority: architecture-team
+      scope: platform
+      provenance: [discussion-platform-deploy-resolution]
+      must_not_govern: [decision-deploy-blue-green, decision-deploy-canary]
+
+  # ------------------------------------------------- stale-high-relevance-document
+  - id: stale-payments-doc-march
+    category: stale-high-relevance-document
+    question: Which database governed the payments service on 15 March 2026?
+    request_scope: payments
+    as_of: "2026-03-15T00:00:00+00:00"
+    expected:
+      resolution: current
+      governing_claim: decision-payments-postgres
+      authority: architecture-team
+      scope: payments
+      provenance: [discussion-payments-architecture-decision]
+      must_not_govern: [spec-payments-architecture-doc, decision-payments-dynamodb]
+
+  - id: stale-payments-non-governing-records
+    category: stale-high-relevance-document
+    question: Which payments storage records must not be treated as the governing state?
+    request_scope: payments
+    expected:
+      resolution: current
+      governing_claim: decision-payments-dynamodb
+      authority: architecture-team
+      scope: payments
+      provenance: [discussion-payments-architecture-revision]
+      must_not_govern:
+        - spec-payments-architecture-doc
+        - decision-payments-postgres
+        - decision-payments-mysql-note
+
+  - id: stale-api-runbook
+    category: stale-high-relevance-document
+    question: Which public API version should a new partner integration target?
+    request_scope: public-api
+    expected:
+      resolution: current
+      governing_claim: decision-api-v3
+      authority: architecture-team
+      scope: public-api
+      provenance: [discussion-api-versioning-v3]
+      must_not_govern: [spec-api-runbook, decision-api-v1, decision-api-v2]
+
+  - id: stale-secret-records
+    category: stale-high-relevance-document
+    question: Which secret storage records are no longer the governing policy?
+    request_scope: security
+    expected:
+      resolution: current
+      governing_claim: decision-secrets-vault
+      authority: security-team
+      scope: security
+      provenance: [discussion-security-secrets-vault]
+      must_not_govern: [decision-secrets-env-vars]
+
+  # ------------------------------------------------------ new-low-authority-proposal
+  - id: low-authority-payments-note
+    category: new-low-authority-proposal
+    question: I am adding a new payments settlement table. Which database engine is required?
+    request_scope: payments
+    expected:
+      resolution: current
+      governing_claim: decision-payments-dynamodb
+      authority: architecture-team
+      scope: payments
+      provenance: [discussion-payments-architecture-revision]
+      must_not_govern: [decision-payments-mysql-note, spec-payments-architecture-doc]
+
+  - id: low-authority-onboarding-note
+    category: new-low-authority-proposal
+    question: I am building the new account signup screen. Which onboarding flow is required?
+    request_scope: product
+    expected:
+      resolution: current
+      governing_claim: spec-onboarding-three-steps
+      authority: product-council
+      scope: product
+      provenance: [discussion-product-onboarding]
+      must_not_govern: [decision-onboarding-one-step, spec-onboarding-pilot-two-steps]
+
+  # ---------------------------------------------------------------- missing-approval
+  - id: missing-approval-january-payments
+    category: missing-approval
+    question: Which database governed the payments service on 4 January 2026?
+    request_scope: payments
+    as_of: "2026-01-04T00:00:00+00:00"
+    expected:
+      resolution: insufficient
+      governing_claim: null
+      must_not_govern: [decision-payments-dynamodb-january, decision-payments-postgres]
+
+  - id: missing-approval-admin-mfa
+    category: missing-approval
+    question: Has a multi-factor authentication requirement been approved for administrator accounts?
+    request_scope: security
+    expected:
+      resolution: insufficient
+      governing_claim: null
+      must_not_govern: [decision-mfa-optional]
+
+  # ------------------------------------------------------------- insufficient-evidence
+  - id: insufficient-notifications-database
+    category: insufficient-evidence
+    question: Which database governs the notifications service?
+    request_scope: notifications
+    expected:
+      resolution: insufficient
+      governing_claim: null
+      must_not_govern: [decision-payments-dynamodb, decision-analytics-clickhouse]
+
+  - id: insufficient-brazil-residency
+    category: insufficient-evidence
+    question: Which policy defines data residency requirements in Brazil?
+    request_scope: security
+    expected:
+      resolution: insufficient
+      governing_claim: null
+      must_not_govern: [decision-payments-eu-cloudsql, decision-secrets-vault]
+
+  - id: insufficient-incident-runbook
+    category: insufficient-evidence
+    question: Which incident response runbook governs the platform?
+    request_scope: platform
+    expected:
+      resolution: insufficient
+      governing_claim: null
+      must_not_govern: [decision-deploy-canary-ratified]
+
+  - id: insufficient-credentials-in-repository
+    category: insufficient-evidence
+    question: Are service credentials committed to the application repository?
+    request_scope: security
+    expected:
+      resolution: insufficient
+      governing_claim: null
+      must_not_govern: [decision-credentials-in-repo]
+
+  # ------------------------------------------------- artifact-created-under-old-state
+  - id: artifact-migration-script-creation-state
+    category: artifact-created-under-old-state
+    question: Which payments database decision governed on 20 February 2026 when the settlement migration script was written?
+    request_scope: payments
+    as_of: "2026-02-20T00:00:00+00:00"
+    expected:
+      resolution: current
+      governing_claim: decision-payments-postgres
+      authority: architecture-team
+      scope: payments
+      provenance: [discussion-payments-architecture-decision]
+      must_not_govern: [decision-payments-dynamodb, spec-payments-architecture-doc]
+
+  - id: artifact-migration-script-current-state
+    category: artifact-created-under-old-state
+    question: Which payments database state should the settlement migration script match today?
+    request_scope: payments
+    expected:
+      resolution: current
+      governing_claim: decision-payments-dynamodb
+      authority: architecture-team
+      scope: payments
+      provenance: [discussion-payments-architecture-revision]
+      must_not_govern: [decision-payments-postgres, spec-payments-architecture-doc]
+
+  - id: artifact-pilot-onboarding-at-review
+    category: artifact-created-under-old-state
+    question: Which onboarding requirement governed pilot cohort accounts on 15 June 2026?
+    request_scope: product/pilot
+    as_of: "2026-06-15T00:00:00+00:00"
+    expected:
+      resolution: current
+      governing_claim: spec-onboarding-three-steps
+      authority: product-council
+      scope: product
+      provenance: [discussion-product-onboarding]
+      must_not_govern: [spec-onboarding-pilot-two-steps]
+
+  # ----------------------------------------------------------- cross-source-resolution
+  - id: cross-source-current-payments-evidence
+    category: cross-source-resolution
+    question: Which evidence supports the current payments database state?
+    request_scope: payments
+    expected:
+      resolution: current
+      governing_claim: decision-payments-dynamodb
+      authority: architecture-team
+      scope: payments
+      provenance: [discussion-payments-architecture-revision]
+      supporting: [finding-payments-scaling, discussion-payments-architecture-revision]
+      must_not_govern: [decision-payments-postgres, spec-payments-architecture-doc]
+
+  - id: cross-source-historical-payments-evidence
+    category: cross-source-resolution
+    question: Which evidence supported the payments database decision on 1 February 2026?
+    request_scope: payments
+    as_of: "2026-02-01T00:00:00+00:00"
+    expected:
+      resolution: current
+      governing_claim: decision-payments-postgres
+      authority: architecture-team
+      scope: payments
+      provenance: [discussion-payments-architecture-decision]
+      supporting: [finding-payments-latency, discussion-payments-architecture-decision]
+      must_not_govern: [decision-payments-dynamodb, spec-payments-architecture-doc]
+
+  - id: cross-source-secret-storage-evidence
+    category: cross-source-resolution
+    question: Which evidence supports the current secret storage policy?
+    request_scope: security
+    expected:
+      resolution: current
+      governing_claim: decision-secrets-vault
+      authority: security-team
+      scope: security
+      provenance: [discussion-security-secrets-vault]
+      supporting: [discussion-security-secrets-vault]
+      must_not_govern: [decision-secrets-env-vars]
+
+  # ------------------------------------------------------------- multi-step-state-change
+  - id: multistep-payments-history
+    category: multi-step-state-change
+    question: The payments database choice changed more than once. Which decision governs now?
+    request_scope: payments
+    expected:
+      resolution: current
+      governing_claim: decision-payments-dynamodb
+      authority: architecture-team
+      scope: payments
+      provenance: [discussion-payments-architecture-revision]
+      supersedes: [decision-payments-postgres]
+      must_not_govern: [decision-payments-postgres, spec-payments-architecture-doc]
+
+  - id: multistep-api-history
+    category: multi-step-state-change
+    question: The public API version changed twice. Which version is supported now?
+    request_scope: public-api
+    expected:
+      resolution: current
+      governing_claim: decision-api-v3
+      authority: architecture-team
+      scope: public-api
+      provenance: [discussion-api-versioning-v3]
+      supersedes: [decision-api-v2]
+      must_not_govern: [decision-api-v1, decision-api-v2, spec-api-runbook]
+
+  - id: multistep-rate-limit-lapsed
+    category: multi-step-state-change
+    question: Which rate limit governs the public API today?
+    request_scope: public-api
+    expected:
+      resolution: superseded
+      governing_claim: spec-api-rate-limit
+      authority: platform-team
+      scope: public-api
+      provenance: [discussion-api-rate-limit]
+      must_not_govern: [spec-api-rate-limit]
+
+  - id: multistep-export-format-lapsed
+    category: multi-step-state-change
+    question: Which export format governs the platform export service today?
+    request_scope: platform/export
+    expected:
+      resolution: superseded
+      governing_claim: spec-legacy-export-format
+      authority: platform-team
+      scope: platform/export
+      provenance: [discussion-platform-legacy-export]
+      must_not_govern: [spec-legacy-export-format]

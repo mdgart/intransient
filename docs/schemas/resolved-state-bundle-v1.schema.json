@@ -1,0 +1,136 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://intransient.local/schemas/resolved-state-bundle-v1.schema.json",
+  "title": "Intransient Resolved State Bundle v1",
+  "description": "Experimental spike output. It wraps an Evidence Bundle v1 with the deterministic answer to 'what governs this scope now, why, and according to whom?'.",
+  "type": "object",
+  "properties": {
+    "format_version": {"const": 1},
+    "resolution": {"enum": ["current", "contested", "superseded", "insufficient"]},
+    "reason": {"type": "string", "minLength": 1},
+    "question": {"type": "string", "minLength": 1},
+    "scope": {"type": "string", "minLength": 1},
+    "topic": {"type": ["string", "null"]},
+    "as_of": {"type": "string", "minLength": 1},
+    "governing_claim": {
+      "description": "For `superseded`, this names the claim that last governed the scope.",
+      "anyOf": [
+        {"type": "null"},
+        {
+          "type": "object",
+          "properties": {
+            "resource_id": {"type": "string"},
+            "type": {"type": "string"},
+            "statement": {"type": "string"},
+            "scope": {"type": "string"},
+            "topic": {"type": "string"},
+            "authority": {"type": "string"},
+            "source_ids": {"type": "array", "items": {"type": "string"}}
+          },
+          "required": ["resource_id", "statement", "scope", "topic", "source_ids"]
+        }
+      ]
+    },
+    "authority": {
+      "anyOf": [
+        {"type": "null"},
+        {
+          "type": "object",
+          "properties": {
+            "source": {"type": "string"},
+            "rank": {"type": ["integer", "null"]},
+            "governs": {"type": "array", "items": {"type": "string"}},
+            "approved_by": {"type": ["string", "null"]},
+            "approved_at": {"type": ["string", "null"]}
+          },
+          "required": ["source", "rank", "governs", "approved_by", "approved_at"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "validity": {
+      "anyOf": [
+        {"type": "null"},
+        {
+          "type": "object",
+          "properties": {
+            "valid_from": {"type": "string"},
+            "valid_until": {"type": ["string", "null"]},
+            "effective_until": {
+              "description": "Declared valid_until, or the start of an authorized successor.",
+              "type": ["string", "null"]
+            }
+          },
+          "required": ["valid_from", "valid_until", "effective_until"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "contested_claims": {"type": "array", "items": {"type": "object"}},
+    "corroborating_claims": {"type": "array", "items": {"type": "object"}},
+    "supporting_evidence": {"type": "array", "items": {"type": "string"}},
+    "contradicting_evidence": {"type": "array", "items": {"type": "string"}},
+    "supersedes": {"type": "array", "items": {"type": "string"}},
+    "superseded_by": {"type": "array", "items": {"type": "string"}},
+    "excluded": {
+      "description": "Records that must not be treated as the governing state, with the reason.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "resource_id": {"type": "string"},
+          "reason": {
+            "enum": [
+              "superseded",
+              "expired",
+              "not-yet-valid",
+              "out-of-scope",
+              "narrower-scope-exception",
+              "overridden-by-scope-exception",
+              "unauthorized-authority",
+              "unknown-authority",
+              "lower-authority"
+            ]
+          },
+          "scope": {"type": "string"},
+          "authority": {"type": "string"},
+          "statement": {"type": "string"},
+          "superseded_by": {"type": "array", "items": {"type": "string"}}
+        },
+        "required": ["resource_id", "reason", "scope", "authority"],
+        "additionalProperties": false
+      }
+    },
+    "evidence_bundle": {
+      "description": "An unchanged Evidence Bundle v1 payload; see evidence-bundle-v1.schema.json.",
+      "type": ["object", "null"]
+    },
+    "diagnostics": {
+      "description": "Non-authoritative. A consumer must never treat these as project facts.",
+      "type": "array",
+      "items": {"type": "object"}
+    }
+  },
+  "required": [
+    "format_version",
+    "resolution",
+    "reason",
+    "question",
+    "scope",
+    "topic",
+    "as_of",
+    "governing_claim",
+    "authority",
+    "validity",
+    "contested_claims",
+    "corroborating_claims",
+    "supporting_evidence",
+    "contradicting_evidence",
+    "supersedes",
+    "superseded_by",
+    "excluded",
+    "evidence_bundle",
+    "diagnostics"
+  ],
+  "additionalProperties": false
+}

@@ -409,6 +409,9 @@ class MemoryNavigationService:
             "relationships_total": len(node.get("relationships", [])),
             "evidence": evidence,
             "artifact": artifact,
+            "governance": node.get("governance"),
+            "confirmed_at": node.get("confirmed_at"),
+            "confirmed_by": node.get("confirmed_by"),
             "canonical_locator": f"intransient://{node['id']}",
         }
 
