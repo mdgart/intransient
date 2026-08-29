@@ -88,6 +88,14 @@ Do not describe planned features as implemented.
 
 ## Current milestone
 
+The real-history governance kill test recommends **STOP** for the
+Authoritative Knowledge State product direction. Do not continue authority,
+scope, validity, or contested-state product development without a new explicit
+product decision addressing `docs/REAL_HISTORY_GOVERNANCE_DECISION.md`.
+
+This decision does not invalidate immutable sources, human review, provenance,
+explicit supersession, the reviewed graph, or the Evidence Resolver boundary.
+
 The current milestone is the Evidence Resolver demo checkpoint:
 
 ```text

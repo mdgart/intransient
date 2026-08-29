@@ -57,6 +57,8 @@ versioned Evidence Bundle for external consumers.
   49-case StateBench comparison, complexity findings, and continuation decision
 - [Authoritative state spike design](docs/AUTHORITATIVE_STATE_SPIKE_DESIGN.md):
   reuse analysis and the minimum governance semantics under test
+- [Real-history governance decision](docs/REAL_HISTORY_GOVERNANCE_DECISION.md):
+  kill-test evidence and recommendation to stop authoritative-state development
 - [Seed corpus](eval/corpus/001-planning-exchange.md): initial smoke-test input
 - [Ground truth](eval/ground-truth/001-planning-exchange.yaml): labels written
   independently of a distiller output
